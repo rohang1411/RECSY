@@ -25,6 +25,7 @@
     "account:maintain": "tsx --import ./scripts/load-env.mjs scripts/account-maintenance.ts",
     "abuse:detect": "tsx --import ./scripts/load-env.mjs scripts/abuse-detect.ts",
     "billing:reconcile": "tsx --import ./scripts/load-env.mjs scripts/billing-reconcile.ts",
+    "stripe:setup": "tsx scripts/stripe-setup.ts",
     "ops:alerts": "tsx --import ./scripts/load-env.mjs scripts/ops-alerts.ts",
     "metering:audit": "tsx --import ./scripts/load-env.mjs scripts/metering-audit.ts",
     "capacity:report": "tsx --import ./scripts/load-env.mjs scripts/capacity-report.ts",

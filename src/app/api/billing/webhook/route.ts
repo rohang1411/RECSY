@@ -116,7 +116,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       case 'charge.dispute.closed': {
         if (event.refs.disputeId && event.refs.chargeId) {
-          await applyDispute(event.refs.disputeId, event.refs.chargeId, 'won', provider, db);
+          // Only a decided dispute changes state; `warning_closed` and any other
+          // terminal status leave the original dispute handling untouched.
+          const outcome =
+            event.refs.disputeStatus === 'won'
+              ? 'won'
+              : event.refs.disputeStatus === 'lost'
+                ? 'lost'
+                : null;
+          if (outcome) {
+            await applyDispute(event.refs.disputeId, event.refs.chargeId, outcome, provider, db);
+          }
         }
         break;
       }

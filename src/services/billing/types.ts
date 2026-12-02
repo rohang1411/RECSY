@@ -84,6 +84,8 @@ export interface NormalizedBillingEvent {
     readonly paymentIntentId?: string;
     readonly refundId?: string;
     readonly disputeId?: string;
+    /** Stripe dispute status (`won`, `lost`, `needs_response`, ...) on dispute events. */
+    readonly disputeStatus?: string;
   };
 }
 
