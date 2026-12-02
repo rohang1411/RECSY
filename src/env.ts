@@ -9,6 +9,7 @@
  */
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
+import { assertBillingEnv } from '@/lib/billing-env';
 
 export const env = createEnv({
   /**
@@ -172,6 +173,10 @@ export const env = createEnv({
     STRIPE_SECRET_KEY: z.string().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     STRIPE_API_VERSION: z.string().default('2024-12-18.acacia'),
+    STRIPE_AUTOMATIC_TAX: z
+      .string()
+      .default('false')
+      .transform((v) => v.toLowerCase() === 'true'),
     STRIPE_PRICE_PACK_S: z.string().optional(),
     STRIPE_PRICE_PACK_M: z.string().optional(),
     STRIPE_PRICE_PRO_MONTHLY: z.string().optional(),
@@ -324,6 +329,7 @@ export const env = createEnv({
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     STRIPE_API_VERSION: process.env.STRIPE_API_VERSION ?? '2024-12-18.acacia',
+    STRIPE_AUTOMATIC_TAX: process.env.STRIPE_AUTOMATIC_TAX ?? 'false',
     STRIPE_PRICE_PACK_S: process.env.STRIPE_PRICE_PACK_S,
     STRIPE_PRICE_PACK_M: process.env.STRIPE_PRICE_PACK_M,
     STRIPE_PRICE_PRO_MONTHLY: process.env.STRIPE_PRICE_PRO_MONTHLY,
@@ -363,4 +369,8 @@ if (
   env.AUTH_DRIVER === 'fake'
 ) {
   throw new Error('AUTH_DRIVER=fake is forbidden when NODE_ENV=production');
+}
+
+if (typeof window === 'undefined' && process.env.SKIP_ENV_VALIDATION !== 'true') {
+  assertBillingEnv(env, env.NODE_ENV === 'production');
 }

@@ -12,6 +12,48 @@ import type {
 
 const log = logger.child({ component: 'stripe-billing-provider' });
 
+const idWithPrefix = (v: unknown, prefix: string): string | undefined =>
+  typeof v === 'string' && v.startsWith(prefix) ? v : undefined;
+
+/**
+ * Pure mapping from a verified Stripe event to the provider-neutral shape.
+ * Exported for unit tests; this is the single place that knows Stripe's
+ * object layouts (including the newer `invoice.parent.subscription_details`).
+ */
+export function normalizeStripeEvent(event: Stripe.Event): NormalizedBillingEvent {
+  const obj = event.data.object as unknown as Record<string, unknown>;
+  const id = typeof obj.id === 'string' ? obj.id : '';
+  const isDispute = event.type.startsWith('charge.dispute.');
+
+  const invoiceParent = (obj.parent as Record<string, unknown> | undefined)
+    ?.subscription_details as Record<string, unknown> | undefined;
+  const subscriptionId =
+    (typeof obj.subscription === 'string' ? obj.subscription : undefined) ??
+    (typeof invoiceParent?.subscription === 'string' ? invoiceParent.subscription : undefined) ??
+    idWithPrefix(id, 'sub_');
+
+  const refs: NormalizedBillingEvent['refs'] = {
+    checkoutId: idWithPrefix(id, 'cs_'),
+    subscriptionId,
+    customerId: typeof obj.customer === 'string' ? obj.customer : undefined,
+    paymentIntentId:
+      typeof obj.payment_intent === 'string' ? obj.payment_intent : idWithPrefix(id, 'pi_'),
+    chargeId: typeof obj.charge === 'string' ? obj.charge : idWithPrefix(id, 'ch_'),
+    invoiceId: typeof obj.invoice === 'string' ? obj.invoice : idWithPrefix(id, 'in_'),
+    disputeId: isDispute ? idWithPrefix(id, 'dp_') : undefined,
+    disputeStatus: isDispute && typeof obj.status === 'string' ? obj.status : undefined,
+  };
+
+  return {
+    provider: 'stripe',
+    eventId: event.id,
+    type: event.type,
+    livemode: event.livemode,
+    createdAt: new Date(event.created * 1000),
+    refs,
+  };
+}
+
 export class StripeBillingProvider implements BillingProvider {
   readonly id = 'stripe';
   private stripeClient: Stripe | null = null;
@@ -79,6 +121,13 @@ export class StripeBillingProvider implements BillingProvider {
       expires_at: Math.floor(Date.now() / 1000) + 1800, // 30 minutes
       locale: 'auto',
       allow_promotion_codes: false,
+      ...(env.STRIPE_AUTOMATIC_TAX
+        ? {
+            automatic_tax: { enabled: true },
+            billing_address_collection: 'required' as const,
+            customer_update: { address: 'auto' as const, name: 'auto' as const },
+          }
+        : {}),
     };
 
     const session = await stripe.checkout.sessions.create(sessionParams, {
@@ -136,45 +185,7 @@ export class StripeBillingProvider implements BillingProvider {
       throw lastErr ?? new Error('Invalid webhook signature');
     }
 
-    const obj = event.data.object as unknown as Record<string, unknown>;
-
-    const refs: NormalizedBillingEvent['refs'] = {
-      checkoutId: typeof obj.id === 'string' && obj.id.startsWith('cs_') ? obj.id : undefined,
-      subscriptionId:
-        typeof obj.subscription === 'string'
-          ? obj.subscription
-          : typeof obj.id === 'string' && obj.id.startsWith('sub_')
-            ? obj.id
-            : undefined,
-      customerId: typeof obj.customer === 'string' ? obj.customer : undefined,
-      paymentIntentId:
-        typeof obj.payment_intent === 'string'
-          ? obj.payment_intent
-          : typeof obj.id === 'string' && obj.id.startsWith('pi_')
-            ? obj.id
-            : undefined,
-      chargeId:
-        typeof obj.charge === 'string'
-          ? obj.charge
-          : typeof obj.id === 'string' && obj.id.startsWith('ch_')
-            ? obj.id
-            : undefined,
-      invoiceId:
-        typeof obj.invoice === 'string'
-          ? obj.invoice
-          : typeof obj.id === 'string' && obj.id.startsWith('in_')
-            ? obj.id
-            : undefined,
-    };
-
-    return {
-      provider: 'stripe',
-      eventId: event.id,
-      type: event.type,
-      livemode: event.livemode,
-      createdAt: new Date(event.created * 1000),
-      refs,
-    };
+    return normalizeStripeEvent(event);
   }
 
   async fetchCheckout(checkoutId: string): Promise<ProviderCheckout> {
