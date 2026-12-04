@@ -1,7 +1,7 @@
 # RECSY v2 - Project Guide
 
 This document is the explainer-first companion to
-`docs/RECSY_V2_PROJECT_CONTEXT.md`.
+`docs/CURRENT_STATE.md`.
 
 Use this file when you want to understand:
 
@@ -11,7 +11,8 @@ Use this file when you want to understand:
 - how the recommendation, retrieval, scorecard, and ingestion systems fit together
 - where the important code and docs live
 
-Keep using `docs/RECSY_V2_PROJECT_CONTEXT.md` as the living implementation
+Keep using `docs/CURRENT_STATE.md` (and the area docs and logs under
+`docs/context/` that it indexes) as the living implementation
 plan, backlog, phase tracker, change log, and issues log. This guide is meant
 to make the project understandable before someone dives into that planning
 document.
@@ -134,7 +135,7 @@ aspirational than the current code.
 The safest mental model is:
 
 - trust the code for what is live
-- trust `RECSY_V2_PROJECT_CONTEXT.md` for planning, change history, and backlog
+- trust `CURRENT_STATE.md` and `docs/context/` for planning, change history, and backlog
 - use this guide to bridge the two
 
 ## 3. Users, Non-Users, and Product Boundaries
@@ -1304,7 +1305,7 @@ The five-case Q&A probe found zero FTS hits in all five cases while vector retri
 
 ### Production-grade empirical architecture benchmarks (2026-10-13)
 
-For full empirical metrics, SQL execution plans, and methodology, see the dedicated subsection in [`docs/RECSY_V2_PROJECT_CONTEXT.md`](./RECSY_V2_PROJECT_CONTEXT.md#production-grade-empirical-verification--architecture-benchmarks-2026-10-13). Key verified benchmarks:
+For full empirical metrics, SQL execution plans, and methodology, see the dedicated subsection in [`docs/context/17-testing-and-evaluation.md`](./context/17-testing-and-evaluation.md#production-grade-empirical-verification--architectural-evaluations) (see its retraction markers; figures without a `[run:<id>]` are unmeasured). Key verified benchmarks:
 
 1. **Hybrid RAG & MCP Server**:
    - Fuses **60 total candidates** (30 pgvector HNSW + 30 tsvector GIN) into **8 chunks** via Reciprocal Rank Fusion ($k=60$) and Maximal Marginal Relevance ($\lambda=0.7$).
@@ -1415,29 +1416,29 @@ If you need:
 - detailed change history
 - issue-by-issue development lessons
 
-go to `docs/RECSY_V2_PROJECT_CONTEXT.md`.
+go to `docs/CURRENT_STATE.md` and the files under `docs/context/`.
 
 ## 16. Companion Docs and Recommended Reading Order
 
 ### Companion docs
 
-| Document                           | Use it for                                                            |
-| ---------------------------------- | --------------------------------------------------------------------- |
-| `docs/RECSY_V2_PROJECT_CONTEXT.md` | live plan, status, backlog, change log, issues log                    |
-| `docs/deployment/README.md`        | deployment runbook, status snapshot, and missing automation templates |
-| `docs/ingest/README.md`            | operating or extending ingestion                                      |
-| `docs/retrieval/README.md`         | tuning and debugging hybrid retrieval                                 |
-| `docs/recommender/README.md`       | recommender semantics and operator notes                              |
-| `docs/scorecard/README.md`         | scorecard operator notes                                              |
-| `docs/browse/README.md`            | browse/filter contract                                                |
-| `docs/compare/README.md`           | compare behavior                                                      |
-| `docs/eval/README.md`              | evaluation tiers and commands                                         |
-| `docs/adr/*.md`                    | why key decisions were made                                           |
+| Document                     | Use it for                                                            |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `docs/CURRENT_STATE.md`      | current state and section map; history in `docs/context/logs/`        |
+| `docs/deployment/README.md`  | deployment runbook, status snapshot, and missing automation templates |
+| `docs/ingest/README.md`      | operating or extending ingestion                                      |
+| `docs/retrieval/README.md`   | tuning and debugging hybrid retrieval                                 |
+| `docs/recommender/README.md` | recommender semantics and operator notes                              |
+| `docs/scorecard/README.md`   | scorecard operator notes                                              |
+| `docs/browse/README.md`      | browse/filter contract                                                |
+| `docs/compare/README.md`     | compare behavior                                                      |
+| `docs/eval/README.md`        | evaluation tiers and commands                                         |
+| `docs/adr/*.md`              | why key decisions were made                                           |
 
 ### Recommended reading order for a new engineer or AI
 
 1. Read this guide front to back once.
-2. Read `docs/RECSY_V2_PROJECT_CONTEXT.md` for the living status and issue history.
+2. Read `docs/CURRENT_STATE.md` for the current state, then the area doc or log it points to.
 3. Read the subsystem doc for the area you are changing:
    - recommender
    - retrieval

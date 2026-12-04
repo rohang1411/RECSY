@@ -2,7 +2,7 @@
 
 End-to-end: **structured preference extraction** → **deterministic candidate
 ranking** → **three diverse picks**. Full pipeline semantics: §11 in
-`RECSY_V2_PROJECT_CONTEXT.md`. Scope boundaries: [ADR 0007](../adr/0007-recommender-mvp.md).
+`CURRENT_STATE.md`. Scope boundaries: [ADR 0007](../adr/0007-recommender-mvp.md).
 
 ## User-facing routes
 

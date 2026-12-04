@@ -1,7 +1,7 @@
 # Browse + faceted filters (Phase 6 MVP)
 
 **Scope:** [ADR 0008](../adr/0008-browse-filters-mvp.md). Product context: §6 and
-Phase 6 in `RECSY_V2_PROJECT_CONTEXT.md`.
+Phase 6 in `docs/context/06-feature-inventory.md` and `docs/context/19-project-phases.md`.
 
 ## User-facing route
 

@@ -166,19 +166,19 @@ Top-level config files stay at the repo root (`package.json`, `tsconfig.json`, `
 
 ## Documentation
 
-| Document                                                               | Purpose                                                                        |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`docs/RECSY_V2_PROJECT_GUIDE.md`](docs/RECSY_V2_PROJECT_GUIDE.md)     | Explainer-first narrative — what RECSY is, how every subsystem fits together   |
-| [`docs/RECSY_V2_PROJECT_CONTEXT.md`](docs/RECSY_V2_PROJECT_CONTEXT.md) | Living implementation plan, backlog, change log, issues log, development rules |
-| [`docs/adr/`](docs/adr/)                                               | Architecture Decision Records (0001–0018)                                      |
-| [`docs/ImplementationPlans/`](docs/ImplementationPlans/)               | Detailed implementation plans                                                  |
-| [`orchestration/airflow/`](orchestration/airflow/)                     | Optional Airflow local/control-plane integration                               |
-| [`docs/ingest/README.md`](docs/ingest/README.md)                       | Ingestion operator guide                                                       |
-| [`docs/retrieval/README.md`](docs/retrieval/README.md)                 | Hybrid retrieval tuning + debugging                                            |
-| [`docs/recommender/README.md`](docs/recommender/README.md)             | Recommender pipeline + API contract                                            |
-| [`docs/scorecard/README.md`](docs/scorecard/README.md)                 | Scorecard agent + automation                                                   |
-| [`docs/deployment/README.md`](docs/deployment/README.md)               | Deployment runbook and status                                                  |
-| [`docs/eval/README.md`](docs/eval/README.md)                           | Evaluation tiers and commands                                                  |
+| Document                                                           | Purpose                                                                      |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| [`docs/RECSY_V2_PROJECT_GUIDE.md`](docs/RECSY_V2_PROJECT_GUIDE.md) | Explainer-first narrative — what RECSY is, how every subsystem fits together |
+| [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)                   | Current state, section map, development rules; history in `docs/context/`    |
+| [`docs/adr/`](docs/adr/)                                           | Architecture Decision Records (0001–0018)                                    |
+| [`docs/ImplementationPlans/`](docs/ImplementationPlans/)           | Detailed implementation plans                                                |
+| [`orchestration/airflow/`](orchestration/airflow/)                 | Optional Airflow local/control-plane integration                             |
+| [`docs/ingest/README.md`](docs/ingest/README.md)                   | Ingestion operator guide                                                     |
+| [`docs/retrieval/README.md`](docs/retrieval/README.md)             | Hybrid retrieval tuning + debugging                                          |
+| [`docs/recommender/README.md`](docs/recommender/README.md)         | Recommender pipeline + API contract                                          |
+| [`docs/scorecard/README.md`](docs/scorecard/README.md)             | Scorecard agent + automation                                                 |
+| [`docs/deployment/README.md`](docs/deployment/README.md)           | Deployment runbook and status                                                |
+| [`docs/eval/README.md`](docs/eval/README.md)                       | Evaluation tiers and commands                                                |
 
 **Key ADRs:**
 
@@ -203,7 +203,7 @@ Top-level config files stay at the repo root (`package.json`, `tsconfig.json`, `
 
 ## Status
 
-All phases through Phase 7 (polish) are shipped. Current work: ingestion automation hardening, scorecard automation, optional Airflow orchestration, and documentation parity. See [`docs/RECSY_V2_PROJECT_CONTEXT.md`](docs/RECSY_V2_PROJECT_CONTEXT.md) for the live backlog, change log, and issues log.
+All phases through Phase 7 (polish) are shipped. Current work: ingestion automation hardening, scorecard automation, optional Airflow orchestration, and documentation parity. See [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md) for current state and [`docs/context/`](docs/context/) for the backlog, change logs, and issues log.
 
 ---
 
