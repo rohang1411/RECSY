@@ -2,7 +2,7 @@
 
 Date: 2026-04-21
 Status: Accepted
-Supersedes: none. Refines §10 of `RECSY_V2_PROJECT_CONTEXT.md`.
+Supersedes: none. Refines §10 of `CURRENT_STATE.md` (old section numbers: see its section map).
 
 ## Context
 

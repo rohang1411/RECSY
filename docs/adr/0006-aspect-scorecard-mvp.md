@@ -2,7 +2,7 @@
 
 Date: 2026-04-21  
 Status: Accepted  
-Supersedes: none. Narrows §12 in `RECSY_V2_PROJECT_CONTEXT.md` until calibration
+Supersedes: none. Narrows §12 in `CURRENT_STATE.md` (old section numbers: see its section map) until calibration
 and multi-query retrieval land.
 
 ## Context

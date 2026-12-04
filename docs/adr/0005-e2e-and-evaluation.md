@@ -2,7 +2,7 @@
 
 Date: 2026-04-21  
 Status: Accepted  
-Supersedes: none. Extends §10 and Phase 3+ notes in `RECSY_V2_PROJECT_CONTEXT.md`.
+Supersedes: none. Extends §10 and Phase 3+ notes in `CURRENT_STATE.md` (old section numbers: see its section map).
 
 ## Context
 
