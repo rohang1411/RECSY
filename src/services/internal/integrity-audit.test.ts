@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type postgres from 'postgres';
 import { runSystemIntegrityAudit } from './integrity-audit';
 
+// No unit test may open a real Postgres connection (Plan 35 WP-03). The default client
+// factory models an unreachable database by throwing.
+const dbClient = vi.hoisted(() => ({ getPostgres: vi.fn() }));
+vi.mock('@/services/db/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/db/client')>()),
+  getPostgres: dbClient.getPostgres,
+}));
+
 describe('System Integrity Radar (WP-07)', () => {
   it('parses single-pass CTE rows into clean report metrics', async () => {
     const mockSql = vi.fn().mockResolvedValue([
@@ -64,6 +72,9 @@ describe('System Integrity Radar (WP-07)', () => {
   });
 
   it('falls back safely to default metrics when database is unreachable or unset', async () => {
+    dbClient.getPostgres.mockImplementation(() => {
+      throw new Error('DATABASE_URL is not set');
+    });
     const report = await runSystemIntegrityAudit();
     expect(report).toBeDefined();
     expect(report.status).toBe('fail');

@@ -8,6 +8,8 @@ import { RateLimitError } from '@/lib/errors';
 describe('POST /api/csp-report', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The limiter is Postgres-backed; unit tests must not reach a database (Plan 35 WP-03).
+    vi.spyOn(rateLimitService, 'consumeCspReportRateLimit').mockResolvedValue(undefined);
   });
 
   it('rejects GET requests with 405 Method Not Allowed', async () => {
