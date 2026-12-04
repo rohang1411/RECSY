@@ -7,6 +7,7 @@
  */
 
 import { extractCitationIds } from './citations';
+import { findUnsupportedQuantities } from './numeric-quantities';
 
 export type NliClassification = 'ENTAILMENT' | 'NEUTRAL' | 'CONTRADICTION';
 
@@ -42,19 +43,15 @@ export function verifySentenceEntailment(
   const sWithoutTags = sClean.replace(/\[c:[0-9a-f-]+\]/gi, '').trim();
   const pClean = premiseText.toLowerCase().trim();
 
-  // 1. Numerical contradiction check: numbers/measurements in hypothesis must match premise
-  const numRegex = /\b\d+(?:\.\d+)?(?:\s*(?:mah|w|hz|mp|gb|tb|mm|g|nit|nits|k|x))?\b/g;
-  const sNumbers = sWithoutTags.match(numRegex) ?? [];
-  const pNumbers = new Set(pClean.match(numRegex) ?? []);
-
-  for (const num of sNumbers) {
-    if (!pNumbers.has(num) && !pClean.includes(num)) {
-      return {
-        classification: 'CONTRADICTION',
-        score: 0.1,
-        reason: `numerical_mismatch (${num} not found in cited source)`,
-      };
-    }
+  // 1. Numerical consistency: every number in the sentence must be supported by a number in the
+  // cited source, compared by value and unit (never by substring). See numeric-quantities.ts.
+  const unsupported = findUnsupportedQuantities(sWithoutTags, pClean);
+  if (unsupported.length > 0) {
+    return {
+      classification: 'CONTRADICTION',
+      score: 0.1,
+      reason: `numerical_mismatch (${unsupported[0]!.raw} not found in cited source)`,
+    };
   }
 
   // 2. Lexical term overlap
