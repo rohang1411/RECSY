@@ -2,12 +2,29 @@
 
 > | Field           | Value                                                                                        |
 > | --------------- | -------------------------------------------------------------------------------------------- |
-> | Version         | 1.0.0                                                                                        |
+> | Version         | 1.1.0 (corrected 2026-12-04; see the correction note below the table)                        |
 > | Date            | 2026-12-02                                                                                   |
 > | Reviewed commit | `master` at `da48ace` (PR #98, Stripe go-live config)                                        |
 > | Companion plan  | `docs/ImplementationPlans/35. evidence-first-evals-quality-and-modernization-plan.md`        |
 > | Method          | Full read of core services, tests, CI, fixtures and docs; local test/typecheck/lint run; web |
 > |                 | research with cited sources. No production database or API keys were used.                   |
+
+> **Correction note (v1.1, 2026-12-04).** A second review (Plan 35 v2, §0) found that this report
+> understated the fabricated outputs and mis-described three components:
+>
+> - The fabricated numbers are **already shipped**, not only planned: the internal eval API serves
+>   synthetic ablations (`src/services/eval/runners/ablation-runner.ts:97-104,325-332,347`), and the
+>   Simulation Studio's Q&A path returns a templated answer that always passes without calling the
+>   system (`simulation-runner.ts:675-725`), both from commit `d00e138` (2026-11-24). More copies of
+>   the numbers exist in `RECSY_V2_PROJECT_GUIDE.md:1315`, `docs/architecture/…:211`, Plan 32 and
+>   `model-gateway.ts` comments.
+> - F-C2 was overstated: must-haves go through a spec-driven matrix for 11 features
+>   (`recommender/hard-features.ts`). The real defects are that unknown specs count as absent and that
+>   deal-breakers still use substring matching. F-C2 below is corrected.
+> - An LLM reranker already exists behind `RETRIEVAL_LLM_RERANK` (off by default).
+> - The "contextual preamble" (F-R2) is a fixed metadata template, and it leaks into prompts, the
+>   citation excerpts users see, and the numeric check.
+> - The repository is public, which changes where eval data can be stored.
 
 Every claim in this report is tagged with its evidence: a file and line in the repository, a command
 result from this review, or a cited external source. Where something could not be verified, the
@@ -48,12 +65,12 @@ formula over loop indices, not by running the system:
 | 5,780 reasoning tokens, 32.4 s → 0.8 s     | `src/services/llm/thinking-budget.test.ts:92-95` constants; no run artifact in the repo                                                                                      |
 | Sub-50 ms retrieval with 1.59 ms DB time   | `src/services/retrieval/retrieval-latency.test.ts:87` asserts on a hand-written `mockTelemetry` object                                                                       |
 
-All of these were added in one commit (`89a7b78`, 2026-10-15, "implement multi-provider gateway and
+Most of these were added in one commit (`89a7b78`, 2026-10-15, "implement multi-provider gateway and
 golden benchmark CI gate", 3,803 inserted lines). The CI job labels the fake gate "Dockerized
 pgvector retrieval CI gate (150+ queries, Recall@8 >= 0.88, sub-50ms SLA)" (`.github/workflows/ci.yml:125-126`),
 so every green CI run currently "certifies" a number that nothing measured. Plan 34 (status
-"APPROVED") would put the same numbers on the Command Center dashboard
-(`docs/ImplementationPlans/34…md:183,219`).
+"APPROVED") was partly implemented in commit `d00e138` (2026-11-24), which already serves the same
+numbers as synthetic "ablations" in the internal eval portal (see the v1.1 correction note).
 
 This matters more than any code issue because the project's stated purpose is a portfolio that
 "a recruiter or collaborator can use, inspect, and form an opinion from" (context doc §4). A reviewer
@@ -321,14 +338,17 @@ pgvector post-filters and can return fewer than `k` rows unless iterative scans 
 data, and `c` is the LLM's self-reported confidence. That is a reasonable heuristic, not empirical
 Bayes.
 
-**F-C2. Must-haves and deal-breakers are substring checks on a tiny haystack.**
-`buildSearchHaystack` concatenates brand, model, tagline, chipset, OS and highlights
-(`match.ts:94-105`); `dealBreakerHit` and `mustHaveMatchRatio` use `haystack.includes(term)`.
-"wireless charging", "IP68", "headphone jack", "eSIM" or "7 years of updates" only match if they
-happen to appear in highlights. The eval guide records the consequence: "The full authored ranker
-fixture returns 5/30, exposing both unsupported hard-feature labels and the product's limited
-verifiable feature coverage" (context doc §17). Better design: typed boolean/numeric spec fields
-for the 20–30 features users actually ask about, with an explicit "can't verify" state. Fix: WP-26.
+**F-C2 (corrected in v1.1). Hard constraints: unknown specs count as absent, and deal-breakers use
+substring matching.** Must-haves are checked by a spec-driven matrix for 11 features
+(`recommender/hard-features.ts`, Plan 31 WP-02), and unrecognized must-haves trigger a clarifying
+question rather than a silent miss. Two defects remain. First, a missing spec field evaluates to
+`false` (`(spec.charging?.wireless_w ?? 0) > 0`, `hard-features.ts:113-120`), and the GSMArena prompt
+tells the model to use 0 when wattage is missing (`catalog/adapters/gsmarena.ts:78-80`), so a phone
+with an unparsed spec is excluded as if it lacked the feature. Second, deal-breakers still use
+`haystack.includes(term)` on brand, model, tagline, chipset, OS and highlights (`match.ts:94-123,
+664`). The eval guide records the authored ranker fixture at 5/30. Better design: tri-state
+features (`true | false | unknown`), deal-breakers through the same matrix, and features added in
+the order users ask for them. Fix: WP-26.
 
 **F-C3. Dead relaxation path.** `rankCandidates` has a budget/must-have relaxation branch gated on
 `options.allowRelaxation` (`match.ts:735`), but no caller passes that option. Either delete it or
