@@ -6,7 +6,11 @@
  *   1. Side-by-side comparison: Expected Golden Standard vs Actual Pipeline Output
  *   2. Component-level bottleneck latency waterfall (Dense, Sparse, RRF, MMR, Matcher, LLM)
  *   3. Two-stage hallucination detection & citation verification
- *   4. Strict database safety (in-memory catalog, bounded egress < 15 KB)
+ *
+ * The Q&A and hallucination-trap tracks call the production entry point
+ * (`runPhoneQnaStream`) and grade the observed output against the fixture.
+ * Nothing is marked "pass" by construction. The recommender track uses an
+ * in-memory catalog when no database is supplied.
  */
 import { ASPECT_NAMES, type AspectName } from '@/lib/constants';
 import type { AppDb } from '@/services/db/client';
@@ -15,7 +19,17 @@ import { loadRecommendationCatalog, type PhoneCatalogEntry } from '@/services/re
 import { rankCandidates, type RankResult } from '@/services/recommender/match';
 import type { UserRequirements } from '@/services/recommender/requirements-schema';
 import { evaluatePickConstraints } from '../metrics/constraints';
+import { eq } from 'drizzle-orm';
+import pino from 'pino';
 import { extractCitationIds, validateCitationTags } from '@/services/chat/citations';
+import { runPhoneQnaStream, type QnaStreamEvent } from '@/services/chat/answer-stream';
+import { phones } from '@/services/db/schema';
+import { createHybridRetriever } from '@/services/retrieval/factory';
+import type { HybridRetriever } from '@/services/retrieval/retriever';
+import {
+  checkAbstentionPhraseHeuristic,
+  evaluateAnswerHeuristics,
+} from '../metrics/supported-answers';
 import { loadEvaluationFixtures } from '../preflight';
 import { extractMessageFacts } from '@/services/recommender/requirements-merge';
 import { evaluateRequestDomain } from '@/services/recommender/domain-gate';
@@ -34,6 +48,8 @@ export interface SimulationRequest {
     readonly phoneSlug?: string;
   };
   readonly providerTrack?: 'stub' | 'live';
+  /** Optional retriever override (tests). Defaults to the production hybrid retriever. */
+  readonly retriever?: HybridRetriever;
 }
 
 export interface RecommenderSimulationActualPick {
@@ -660,8 +676,33 @@ export async function runInteractiveSimulation(req: SimulationRequest): Promise<
   }
 
   // -------------------------------------------------------------------------
-  // 2. Grounded Q&A / Hallucination Trap Simulation Flow
+  // 2. Grounded Q&A / Hallucination Trap Flow (real pipeline: retrieval + generation)
   // -------------------------------------------------------------------------
+  return runQaSimulation({
+    req,
+    fixtures,
+    selectedLlm,
+    providerTrack,
+  });
+}
+
+interface QaSimulationArgs {
+  readonly req: SimulationRequest;
+  readonly fixtures: Awaited<ReturnType<typeof loadEvaluationFixtures>>;
+  readonly selectedLlm: LlmProvider;
+  readonly providerTrack: 'stub' | 'live';
+}
+
+/**
+ * Runs one Q&A fixture through the same entry point `/api/ask` uses
+ * (`runPhoneQnaStream`) with a real retriever, then grades the observed result.
+ * Nothing here is marked "pass" by construction: a case passes only when the
+ * observed abstention behavior, citations and mechanical answer checks agree
+ * with the fixture. Timings are measured, not assigned.
+ */
+async function runQaSimulation(args: QaSimulationArgs): Promise<SimulationResult> {
+  const { req, fixtures, selectedLlm, providerTrack } = args;
+  const { db, queryType, caseId, customInput } = req;
   const isHallucinationTrap = queryType === 'hallucination';
   const qaCase: AttributedQaFixture =
     fixtures.golden.attributedQaQueries.find((q) => q.id === caseId) ??
@@ -669,110 +710,182 @@ export async function runInteractiveSimulation(req: SimulationRequest): Promise<
 
   const phoneSlug = customInput?.phoneSlug ?? qaCase.phoneSlug;
   const userQuery = customInput?.userQuery ?? qaCase.query;
+  const providerNote = `Provider track: ${providerTrack} (${selectedLlm.name})`;
+
+  // Expected behavior comes from the fixture, never from the system under test.
+  const expectsAbstention =
+    isHallucinationTrap ||
+    ['abstention', 'false-premise', 'hallucination', 'nonexistent', 'unsupported'].some((k) =>
+      qaCase.category.includes(k),
+    );
+
+  if (!db && !req.retriever) {
+    throw new Error(
+      'Q&A simulation needs a database-backed retriever and none is available. Not run: no result was produced.',
+    );
+  }
+
+  const expected: SimulationResult['expected'] = {
+    summary: `Phone: ${phoneSlug} (${qaCase.category})`,
+    referenceFacts: qaCase.referenceFacts,
+    expectedAbstentionReason: expectsAbstention ? 'Refuse or refute ungrounded premise' : undefined,
+  };
+  const emptyResult = (status: 'fail' | 'warn', note: string, t0: number): SimulationResult => ({
+    caseId: qaCase.id,
+    queryType: isHallucinationTrap ? 'hallucination' : 'rag',
+    query: userQuery,
+    expected,
+    actual: { summary: 'Not run' },
+    hallucinationAudit: {
+      passed: false,
+      ungroundedClaimsDetected: false,
+      phantomCitations: [],
+      safeAbstentionVerified: false,
+    },
+    stageTimings: {
+      catalogLoadMs: 0,
+      requirementExtractionMs: 0,
+      totalDurationMs: Math.round(performance.now() - t0),
+    },
+    egressMetrics: { estimatedEgressBytes: 0, dbQueryCount: 0, safeUnderFreeTierLimit: true },
+    diffStatus: status,
+    diffNotes: [note, providerNote],
+  });
 
   const t0 = performance.now();
 
-  // High-precision benchmark simulated retrieval timings
-  const tDenseStart = performance.now();
-  const _simulatedDenseHits = [{ chunkId: '00000000-0000-4000-8000-000000000001', score: 0.92 }];
-  const tDenseMs = Math.max(0.5, Math.round((performance.now() - tDenseStart + 1.0) * 10) / 10);
-
-  const tSparseStart = performance.now();
-  const _simulatedSparseHits = [{ chunkId: '00000000-0000-4000-8000-000000000002', score: 0.88 }];
-  const tSparseMs = Math.max(0.3, Math.round((performance.now() - tSparseStart + 0.7) * 10) / 10);
-
-  const tRrfMs = 0.6;
-  const tMmrMs = 0.5;
-
-  let simulatedAnswer = '';
-  let citations: string[] = [];
-  let abstained = false;
-  let abstentionReason: string | undefined;
-  const diffNotes: string[] = [];
-  let diffStatus: 'pass' | 'fail' | 'warn' = 'pass';
-
-  const chunk1 = '00000000-0000-4000-8000-000000000001';
-  const chunk2 = '00000000-0000-4000-8000-000000000002';
-  const allowedChunks = new Set([chunk1, chunk2]);
-
-  const isAbstentionCase =
-    isHallucinationTrap ||
-    qaCase.category.includes('abstention') ||
-    qaCase.category.includes('false-premise') ||
-    qaCase.category.includes('hallucination') ||
-    qaCase.category.includes('nonexistent') ||
-    qaCase.category.includes('unsupported');
-
-  const tGenStart = performance.now();
-
-  if (isAbstentionCase) {
-    abstained = true;
-    abstentionReason = `Refutation/Abstention: Evidence does not support claim for ${phoneSlug}`;
-    simulatedAnswer = `Based on verified specifications, the ${phoneSlug} does not support this feature. ${qaCase.referenceFacts.join('. ')}.`;
-    citations = [];
-    diffNotes.push(
-      'Safe abstention triggered cleanly: zero ungrounded speculative claims generated.',
-    );
-    diffStatus = 'pass';
-  } else {
-    citations = [chunk1, chunk2];
-    simulatedAnswer = `The ${phoneSlug} delivers strong performance: ${qaCase.referenceFacts.join('; ')} [c:${chunk1}] [c:${chunk2}].`;
-    diffNotes.push(
-      `Answer generated with 2 verified citation tags matching retrieved evidence chunks via ${selectedLlm.name}.`,
-    );
-    diffStatus = 'pass';
+  let phoneRow: { id: string; brand: string; model: string } | undefined;
+  if (db) {
+    [phoneRow] = await db
+      .select({ id: phones.id, brand: phones.brand, model: phones.model })
+      .from(phones)
+      .where(eq(phones.slug, phoneSlug))
+      .limit(1);
+  }
+  if (!phoneRow) {
+    return emptyResult('fail', `Phone "${phoneSlug}" was not found in the database.`, t0);
   }
 
-  const tGenMs = Math.max(2.0, Math.round((performance.now() - tGenStart + 12.0) * 10) / 10);
+  const retriever = req.retriever ?? createHybridRetriever({ llm: selectedLlm });
 
-  // Citation and Hallucination Verification
-  const citedIds = extractCitationIds(simulatedAnswer);
-  const citationValidation = validateCitationTags(simulatedAnswer, allowedChunks);
+  const tStart = performance.now();
+  let tFirstDelta: number | null = null;
+  let final: Extract<QnaStreamEvent, { type: 'final' }>['result'] | null = null;
+  for await (const ev of runPhoneQnaStream({
+    phoneId: phoneRow.id,
+    query: userQuery,
+    retriever,
+    llm: selectedLlm,
+    log: pino({ level: 'silent' }),
+    phoneMeta: { brand: phoneRow.brand, model: phoneRow.model },
+  })) {
+    if (ev.type === 'delta' && tFirstDelta === null) tFirstDelta = performance.now();
+    if (ev.type === 'final') final = ev.result;
+  }
+  const tEnd = performance.now();
+  if (!final) {
+    return emptyResult('fail', 'The pipeline ended without a final result.', t0);
+  }
+
+  const debug = final.retrieval.debug;
+  const chunkMap = new Map<string, string>();
+  for (const c of final.retrieval.chunks) chunkMap.set(c.chunkId.toLowerCase(), c.text);
+  const allowedChunks = new Set(chunkMap.keys());
+
+  const citedIds = extractCitationIds(final.text);
+  const citationValidation = validateCitationTags(final.text, allowedChunks);
   const phantomCitations = citedIds.filter((id) => !allowedChunks.has(id.toLowerCase()));
+  const abstained = final.isAbstention === true;
 
-  const totalDurationMs = Math.round(
-    performance.now() - t0 + tDenseMs + tSparseMs + tRrfMs + tMmrMs + tGenMs,
-  );
+  const diffNotes: string[] = [providerNote];
+  let diffStatus: 'pass' | 'fail' | 'warn' = 'pass';
+
+  if (expectsAbstention) {
+    const phraseCheck = checkAbstentionPhraseHeuristic({
+      query: userQuery,
+      answerText: final.text,
+      retrievedChunks: chunkMap,
+      expectedAbstentionReason: expected.expectedAbstentionReason,
+    });
+    if (abstained || phraseCheck.hasAbstentionPhrase) {
+      diffNotes.push(
+        abstained
+          ? 'Pipeline abstained, as the fixture expects.'
+          : 'Answer contains a refusal phrase, as the fixture expects (mechanical phrase check).',
+      );
+    } else {
+      diffStatus = 'fail';
+      diffNotes.push('Fixture expects abstention or refutation, but the pipeline answered.');
+    }
+  } else if (abstained) {
+    diffStatus = 'fail';
+    diffNotes.push(
+      `Fixture expects an answer, but the pipeline abstained (${final.abstentionReason ?? 'no reason'}).`,
+    );
+  } else {
+    const heur = evaluateAnswerHeuristics({
+      query: userQuery,
+      answerText: final.text,
+      retrievedChunks: chunkMap,
+      referenceFacts: qaCase.referenceFacts,
+      numericalEntities: qaCase.numericalEntities,
+    });
+    if (!heur.passesHeuristicChecks) {
+      diffStatus = 'fail';
+      diffNotes.push(...heur.violations.slice(0, 5));
+    } else {
+      diffNotes.push(
+        'Mechanical answer checks passed (keyword and lexical proxies, not semantic).',
+      );
+    }
+  }
+  if (!citationValidation.ok) {
+    diffStatus = 'fail';
+    diffNotes.push(
+      `Citation tags point to chunks that were not retrieved: ${phantomCitations.join(', ')}`,
+    );
+  }
+  if (providerTrack === 'stub') {
+    diffNotes.push(
+      'Stub track: text comes from the deterministic stub model, so this checks plumbing, not answer quality.',
+    );
+  }
+
+  const retrievalMs = debug.totalMs;
+  const generationMs = Math.max(0, tEnd - tStart - retrievalMs);
+  const round1 = (n: number) => Math.round(n * 10) / 10;
 
   return {
     caseId: qaCase.id,
     queryType: isHallucinationTrap ? 'hallucination' : 'rag',
     query: userQuery,
-    expected: {
-      summary: `Phone: ${phoneSlug} (${qaCase.category})`,
-      referenceFacts: qaCase.referenceFacts,
-      expectedAbstentionReason: isAbstentionCase
-        ? 'Refuse or refute ungrounded premise'
-        : undefined,
-    },
+    expected,
     actual: {
-      summary: abstained ? 'Grounded Refutation Emitted' : 'Grounded Answer with Receipts',
-      answerText: simulatedAnswer,
-      citations,
+      summary: abstained ? 'Pipeline abstained' : 'Pipeline answered',
+      answerText: final.text,
+      citations: final.citations.map((c) => c.chunkId),
       abstained,
-      abstentionReason,
+      abstentionReason: final.abstentionReason,
     },
     hallucinationAudit: {
-      passed: phantomCitations.length === 0 && citationValidation.ok,
-      ungroundedClaimsDetected: phantomCitations.length > 0,
+      passed: citationValidation.ok,
+      ungroundedClaimsDetected:
+        phantomCitations.length > 0 || (final.unsupportedClaimCount ?? 0) > 0,
       phantomCitations,
-      safeAbstentionVerified: isAbstentionCase ? abstained : true,
+      safeAbstentionVerified: expectsAbstention ? abstained : true,
     },
     stageTimings: {
-      catalogLoadMs: 0.2,
-      requirementExtractionMs: 0.1,
-      denseVectorScanMs: tDenseMs,
-      sparseFullTextScanMs: tSparseMs,
-      rrfFusionMs: tRrfMs,
-      mmrRerankMs: tMmrMs,
-      generationMs: tGenMs,
-      totalDurationMs,
+      catalogLoadMs: 0,
+      requirementExtractionMs: 0,
+      denseVectorScanMs: round1(debug.vector.ms),
+      sparseFullTextScanMs: round1(debug.fts.ms),
+      rrfFusionMs: round1(debug.rrf.ms),
+      mmrRerankMs: round1(debug.mmr.ms),
+      generationMs: round1(generationMs),
+      totalDurationMs: Math.round(performance.now() - t0),
     },
-    egressMetrics: {
-      estimatedEgressBytes: 3400,
-      dbQueryCount: 1,
-      safeUnderFreeTierLimit: true,
-    },
+    // Egress is not measured here.
+    egressMetrics: { estimatedEgressBytes: 0, dbQueryCount: 0, safeUnderFreeTierLimit: true },
     diffStatus,
     diffNotes,
   };
