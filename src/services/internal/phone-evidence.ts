@@ -282,7 +282,7 @@ export async function getPhoneEvidenceCatalog(): Promise<PhoneEvidenceCatalog> {
       from chunks c
       inner join sources s on s.id = c.source_id
       inner join phones p on p.id = c.phone_id
-      where p.status = 'active'
+      where p.status = 'active' and c.status = 'active'
     ) ranked_chunks
     where phone_chunk_rank <= 80
     order by phone_id, source_title, chunk_index

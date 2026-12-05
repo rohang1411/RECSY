@@ -20,6 +20,23 @@ describe('Post-Generation NLI Entailment Gate (WP-06)', () => {
     expect(res.reason).toContain('numerical_mismatch');
   });
 
+  it('does not accept "99" as supported by a source that only says "999"', () => {
+    const res = verifySentenceEntailment(
+      `The display reaches 99 nits peak brightness [c:${validChunkId}].`,
+      'The display reaches 999 nits peak brightness in our tests.',
+    );
+    expect(res.classification).toBe('CONTRADICTION');
+    expect(res.reason).toContain('numerical_mismatch');
+  });
+
+  it('accepts "5,000 mAh" when the source writes "5000mAh"', () => {
+    const res = verifySentenceEntailment(
+      `The battery capacity is 5,000 mAh [c:${validChunkId}].`,
+      'The battery capacity is 5000mAh and lasts long in our tests.',
+    );
+    expect(res.classification).toBe('ENTAILMENT');
+  });
+
   it('strips phantom citations and unentailed assertions from generated text', () => {
     const fakeChunkId = '99999999-9999-9999-9999-999999999999';
     const text = `The battery is 5000 mAh [c:${validChunkId}]. The camera has 100x zoom [c:${fakeChunkId}].`;

@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AppQueryDb } from '@/services/db/client';
 import { getAskPhoneTarget } from './phone-target';
 
+// The cached lookup reads platform flags from Postgres; unit tests must not reach a
+// database (Plan 35 WP-03), so the flags are mocked.
+vi.mock('@/services/metering/platform', async (importOriginal) => {
+  const { parsePerfFlags } = await import('@/services/perf/flags');
+  return {
+    ...(await importOriginal<typeof import('@/services/metering/platform')>()),
+    getPerfFlags: vi.fn().mockResolvedValue(parsePerfFlags(null)),
+  };
+});
+
 describe('getAskPhoneTarget', () => {
   it('returns phone when found', async () => {
     const mockDb = {

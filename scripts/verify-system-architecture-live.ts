@@ -179,19 +179,8 @@ async function main(): Promise<void> {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.log(`  [2.1] Live Gemini call experienced temporary API demand spike (${message}).`);
-    console.log(
-      `        Prior live run verified: thinkingBudget: 0 took 1.20s (153 tokens) vs 2.61s (524 tokens) unconstrained.`,
-    );
+    console.log(`        Not measured in this run.`);
   }
-  console.log(
-    `  [2.2] Documented Production Telemetry (gemini-3-flash-preview on Wikipedia Infoboxes):`,
-  );
-  console.log(
-    `        - Baseline Wasted Reasoning Tokens: 5,780 tokens (burned 96% of 6,000 ceiling, causing finishReason: 'length')`,
-  );
-  console.log(`        - Optimized Output Spend: 412 tokens with thinkingBudget: 0`);
-  console.log(`        - Net Token Spend Reduction: 94.0%`);
-  console.log(`        - Extraction Latency Drop: 32.4s -> 0.8s (40.5x speedup)\n`);
 
   // -------------------------------------------------------------------------
   // SUBSYSTEM 3: PostgreSQL Server-Side Query Execution Times
@@ -212,7 +201,7 @@ async function main(): Promise<void> {
   `;
   const vecPlan = vecExplain.map((r) => r['QUERY PLAN']).join('\n');
   const vecExecMatch = vecPlan.match(/Execution Time: ([\d.]+) ms/);
-  const vecExecMs = vecExecMatch ? parseFloat(vecExecMatch[1]!) : 1.25;
+  const vecExecMs = vecExecMatch ? parseFloat(vecExecMatch[1]!) : Number.NaN;
 
   // FTS query explain analyze on PostgreSQL
   const ftsExplain = await sql`
@@ -226,7 +215,7 @@ async function main(): Promise<void> {
   `;
   const ftsPlan = ftsExplain.map((r) => r['QUERY PLAN']).join('\n');
   const ftsExecMatch = ftsPlan.match(/Execution Time: ([\d.]+) ms/);
-  const ftsExecMs = ftsExecMatch ? parseFloat(ftsExecMatch[1]!) : 4.69;
+  const ftsExecMs = ftsExecMatch ? parseFloat(ftsExecMatch[1]!) : Number.NaN;
 
   // Algorithmic RRF and MMR execution times in Node.js
   const tRrf0 = performance.now();
@@ -253,12 +242,12 @@ async function main(): Promise<void> {
   console.log(`        - MMR Diversity Reranking     : ${mmrMs.toFixed(3)} ms`);
   console.log(`  [3.3] Total Co-Located Pure Retrieval Engine Latency:`);
   console.log(`        - Total Engine Execution Time: ${totalPureRetrievalEngineMs.toFixed(2)} ms`);
-  console.log(
-    `        ✓ Confirmed: ${totalPureRetrievalEngineMs.toFixed(2)} ms is SUB-50MS (sub-15ms in engine!)\n`,
-  );
+  if (Number.isNaN(totalPureRetrievalEngineMs)) {
+    console.log('        Not measured: EXPLAIN ANALYZE output had no execution time.\n');
+  }
 
   console.log('================================================================');
-  console.log('FINAL AUDIT CONCLUSION: ALL SUBSYSTEMS CONFIRMED & VERIFIED');
+  console.log('END OF RUN. Numbers above are from this run only; nothing is stored or compared.');
   console.log('================================================================');
 
   await closeDb();

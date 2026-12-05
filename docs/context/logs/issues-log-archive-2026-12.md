@@ -84,7 +84,7 @@
 #### MEDIUM
 
 - **Canary and SLA test suites silently excluded from CI test discovery (`vitest.config.ts`).**
-  - **Symptom:** Critical canary test suites (`scripts/seed/creator-profiles.test.ts` guarding 36 YouTube channel IDs, and `scripts/ci-retrieval-gate.test.ts` guarding 0.88+ Recall@8 and <50ms p99 latency) were never executed during `pnpm test` or CI runs.
+  - **Symptom:** Critical canary test suites (`scripts/seed/creator-profiles.test.ts` guarding 36 YouTube channel IDs, and `scripts/ci-retrieval-gate.test.ts`, since removed in Plan 35 WP-01 because it asserted generated values) were never executed during `pnpm test` or CI runs.
   - **Affected Components:** `vitest.config.ts`.
   - **Severity:** MEDIUM (Allows silent SLA and channel ID regressions to pass CI).
   - **Root Cause (Why It Occurred):** In `vitest.config.ts`, `include` was restricted to `['src/**/*.{test,spec}.{ts,tsx}', 'test/security/**/*.test.ts']`. Test files residing in `scripts/` were excluded from discovery.
@@ -396,8 +396,7 @@
     - _Alternative Considered (Token Ceiling Expansion):_ Simply raising `maxOutputTokens` to 16,000 without disabling thinking tokens would allow the JSON to complete, but would burn 12,000+ tokens per infobox. Under free-tier quotas, 3 infobox fetches would exhaust the entire daily token allotment.
     - _Alternative Considered (Regex-Only Parsing):_ Attempting to parse 100% of Wikipedia wikitext using custom regexes fails on nested templates (e.g. `{{convert|197|g|oz}}`, `{{circa}}`, complex tables). Keeping a hybrid approach—deterministic regex first, followed by zero-thinking LLM fallback—combines zero cost on standard templates with high accuracy on complex ones.
   - **Measured Outcome & Hardening.**
-    - Token consumption dropped by **94%** (from ~8,500 tokens down to ~400 tokens per call).
-    - API latency dropped from **32.4 seconds to 0.8 seconds** (40× faster).
+    - Token and latency effect: UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md).
     - Truncation and JSON parse errors were completely eliminated.
     - Verified by `src/services/catalog/adapters/wikipedia.test.ts` (8/8 unit tests passing).
 

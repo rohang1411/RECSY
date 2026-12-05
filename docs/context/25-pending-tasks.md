@@ -2,6 +2,14 @@
 
 > This section tracks deliberately deferred work. Items are not bugs; they are conscious trade-offs. Each item includes an acceptance criteria and a rough difficulty.
 
+### Backlog - Simulation Studio (decision D5 and D3, 2026-12-05)
+
+Owner decisions on Plan 35: **D5** keep the Simulation Studio (`/internal/eval` simulation shell and `simulation-runner.ts`) for now. **D3** correct the public record by quiet removal: the fabricated metrics were removed and retracted in place, with no separate dated public note. Retracted figures are kept only in `docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md`.
+
+| Item                                               | Status  | Acceptance criteria                                                                                                                           | Evidence / Artifact                                                                                |
+| -------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Decide the Simulation Studio's long-term role (D5) | Backlog | Studio either shows only measured, run-backed results (`[run:<id>]`) or is retired; ablation panel says "No measured ablation yet" until then | `src/services/eval/runners/simulation-runner.ts`, `src/app/internal/eval/`, Plan 35 WP-01, Plan 34 |
+
 ### P0 - API Latency, Token Streaming & System Design (Plan 26) — SHIPPED (WP-00 through WP-14)
 
 Source of truth: [Plan 26](../ImplementationPlans/26.%20api-architecture-performance-caching-and-clean-system-design-plan.md). Baseline: [Report 03](../Reports/03_API_LATENCY_BASELINE.md). Post-implementation: [Report 04](../Reports/04_API_LATENCY_AFTER_PLAN_26.md). ADR-0023, Runbooks 13–15.

@@ -36,7 +36,7 @@ Area test commands (run these while iterating, then the full suite once before a
 
 1. **Never write a metric you did not measure.** No percentage, latency, accuracy, token or cost figure in code, tests, docs or
    UI unless a command in your session produced it. Say "not measured" instead. A figure in docs or UI needs a `[run:<runId>]`
-   reference to a record in `eval-runs/` (see `docs/eval/README.md`; the checker `pnpm check:metrics` is in Plan 35 WP-04).
+   reference to a record in `eval-runs/` (see `docs/eval/README.md`; run the checker with `pnpm check:metrics`).
    Fabricated numbers were added twice; the retracted ones are kept only in
    `docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md` and must not be trusted or copied.
 2. **Never make a test pass by asserting on constants**, by changing the expected value to match the output, or by skipping a
@@ -44,7 +44,7 @@ Area test commands (run these while iterating, then the full suite once before a
 3. **The repo is public.** No real user data, no scraped corpus, no secrets, no `.env` values in commits.
 4. **Env access only through `src/env.ts`.** ESLint forbids `process.env` under `src/`. Add new variables to `.env.example`.
 5. **Unit tests must not touch a live database or LLM.** Use `vi.mock` and fake clients. A test that opens a Postgres socket
-   is a bug (the socket guard is in Plan 35 WP-03).
+   is a bug (`test/setup.ts` fails any test that opens a Postgres socket).
 6. **Migrations go only through Drizzle**, in `drizzle/migrations/`, with `meta/_journal.json` updated. They are forward-only and
    idempotent (`IF NOT EXISTS`). Never drop a column in a normal migration. Run `pnpm db:smoke` after one.
 7. **RLS stays default-deny.** Do not widen access in a migration. Policy SQL lives in `drizzle/rls.sql`.

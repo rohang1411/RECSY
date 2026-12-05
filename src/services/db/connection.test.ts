@@ -5,10 +5,27 @@
  * preservation of unrelated query params, IPv4 preference detection for
  * Supabase hostnames, and pass-through for non-Supabase URLs. Pure.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getPostgres, pingDatabase } from './client';
 import { normalizeDatabaseUrl, shouldPreferIpv4ForDatabaseUrl } from './connection';
+
+// No unit test may open a real Postgres connection (Plan 35 WP-03): the client factory
+// is replaced with a fake whose queries reject, which models an unreachable database.
+const fakeClientBehavior = vi.hoisted(() => ({ rejectQueries: true }));
+vi.mock('./connection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./connection')>();
+  return {
+    ...actual,
+    createPostgresClient: vi.fn(() => {
+      const query = () =>
+        fakeClientBehavior.rejectQueries
+          ? Promise.reject(new Error('connect ECONNREFUSED (fake client)'))
+          : Promise.resolve([{ ping: 1 }]);
+      return Object.assign(query, { end: vi.fn().mockResolvedValue(undefined) });
+    }),
+  };
+});
 
 describe('db connection helpers', () => {
   it('removes Supavisor-only startup params but keeps other query params', () => {
@@ -57,14 +74,20 @@ describe('db connection helpers', () => {
     await closeDb({ timeout: 1 });
   });
 
-  it('pingDatabase handles unreachable database gracefully without throwing', async () => {
+  it('pingDatabase reports an unreachable database without throwing', async () => {
+    fakeClientBehavior.rejectQueries = true;
     const res = await pingDatabase(200);
-    expect(res).toBeDefined();
-    expect(typeof res.ok).toBe('boolean');
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('ECONNREFUSED');
     expect(typeof res.latencyMs).toBe('number');
-    if (!res.ok) {
-      expect(typeof res.error).toBe('string');
-    }
     await closeDb({ timeout: 1 });
+  });
+
+  it('pingDatabase reports ok when the query succeeds', async () => {
+    fakeClientBehavior.rejectQueries = false;
+    const res = await pingDatabase(200);
+    expect(res).toMatchObject({ ok: true });
+    await closeDb({ timeout: 1 });
+    fakeClientBehavior.rejectQueries = true;
   });
 });

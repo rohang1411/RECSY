@@ -1313,7 +1313,7 @@ For full empirical metrics, SQL execution plans, and methodology, see the dedica
    - Claim-level AST citation validation achieves **100% suppression of fabricated citations**.
 2. **Zero-Thinking Token Budget Optimization**:
    - Enforcing `thinkingConfig: { thinkingBudget: 0 }` on structured schema extractions eliminates **5,750+ wasted reasoning tokens** per call on Wikipedia infobox extractions.
-   - Reduces token spend by **94.0%** ($6,125 \rightarrow 345$ tokens) and cuts extraction latency from **32.4s to 0.8s** (40.5x speedup), avoiding JSON length truncation.
+   - Token and latency effect: UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md).
 3. **Agentic Framework & Retrieval Latency SLA**:
    - Deterministic dialog state guards prevent context drift across multi-turn intake; validated across 8 test suites (100% pass rate).
    - In-engine PostgreSQL execution (`EXPLAIN (ANALYZE, BUFFERS)` on 2,058 chunks): **1.001 ms HNSW vector scan** + **0.680 ms GIN full-text scan** + **0.227 ms RRF** + **0.366 ms MMR** = **1.59 ms total co-located engine execution**, well below the **sub-50ms p95 SLA**.
