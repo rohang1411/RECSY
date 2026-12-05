@@ -19,6 +19,21 @@ vi.mock('@/services/internal/pipeline-run-monitor', () => ({
 vi.mock('@/services/internal/phone-ingestion-dashboard', () => ({
   loadCommandCenterIngestionSummary: loaders.ingestion,
 }));
+vi.mock('@/services/internal/integrity-audit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/internal/integrity-audit')>()),
+  runSystemIntegrityAudit: vi.fn().mockResolvedValue({
+    status: 'pass',
+    checkedAt: '2026-01-01T00:00:00.000Z',
+    executionMs: 0,
+    missingAspectsCount: 0,
+    emptyCorpusesCount: 0,
+    corruptedPricingCount: 0,
+    orphanChunksCount: 0,
+    malformedYtChannelsCount: 0,
+    malformedYtSourcesCount: 0,
+    zombieIngestRunsCount: 0,
+  }),
+}));
 vi.mock('@/app/internal/pipeline/_components/llm-usage-monitor', () => ({
   LlmUsageMonitor: () => null,
 }));

@@ -6,7 +6,9 @@
  * 1. Validates all YouTube creator seed channel IDs conform to `/^UC[a-zA-Z0-9_-]{22}$/`.
  * 2. Validates aspect definitions in `src/lib/constants.ts` match Postgres `aspectEnum` values.
  * 3. Scans evaluation runners for unreferenced / dead stubs and exports.
- * 4. Writes `.system/diagnostics/code_hygiene_status.json` for Command Center ingestion.
+ * 4. Writes `.system/diagnostics/code_hygiene_status.json` for Command Center ingestion,
+ *    only when run with `--write` (`pnpm check:consistency:write`). Plain `pnpm lint`
+ *    has no filesystem side effects (Plan 35 WP-03).
  *
  * Execution time: < 35ms.
  */
@@ -214,16 +216,22 @@ async function runCodebaseConsistencyCheck(): Promise<boolean> {
     },
   };
 
-  // Write artifact for Command Center radar ingestion
-  const outDir = path.join(process.cwd(), '.system', 'diagnostics');
-  if (!fs.existsSync(outDir)) {
-    fs.mkdirSync(outDir, { recursive: true });
+  // Write the artifact for Command Center radar ingestion only on request.
+  if (process.argv.includes('--write')) {
+    const outDir = path.join(process.cwd(), '.system', 'diagnostics');
+    if (!fs.existsSync(outDir)) {
+      fs.mkdirSync(outDir, { recursive: true });
+    }
+    const outFile = path.join(outDir, 'code_hygiene_status.json');
+    fs.writeFileSync(outFile, JSON.stringify(report, null, 2), 'utf8');
+    console.log(
+      `[Hygiene Check] Report written to ${outFile} (${executionMs}ms). Result: ${report.status.toUpperCase()}`,
+    );
+  } else {
+    console.log(
+      `[Hygiene Check] Result: ${report.status.toUpperCase()} (${executionMs}ms). No report written; pass --write to write one.`,
+    );
   }
-  const outFile = path.join(outDir, 'code_hygiene_status.json');
-  fs.writeFileSync(outFile, JSON.stringify(report, null, 2), 'utf8');
-  console.log(
-    `[Hygiene Check] Report written to ${outFile} (${executionMs}ms). Result: ${report.status.toUpperCase()}`,
-  );
 
   return !hasFailure;
 }
