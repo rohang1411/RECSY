@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import type { AppDb } from '@/services/db/client';
+import type { HybridRetriever } from '@/services/retrieval/retriever';
 import { runInteractiveSimulation } from './simulation-runner';
 
 describe('Interactive Simulation Runner & Bottleneck Profiler', () => {
@@ -72,38 +74,123 @@ describe('Interactive Simulation Runner & Bottleneck Profiler', () => {
     expect(result.diffStatus).toBe('pass');
   });
 
-  it('simulates a grounded Q&A query with citation receipts and latency profiling', async () => {
-    const result = await runInteractiveSimulation({
-      queryType: 'rag',
-      caseId: 'rag-001',
+  describe('Q&A track runs the real pipeline', () => {
+    const CHUNK_A = '11111111-1111-4111-8111-111111111111';
+    const CHUNK_B = '22222222-2222-4222-8222-222222222222';
+
+    function fakeDb(phoneFound = true): AppDb {
+      const rows = phoneFound
+        ? [{ id: 'phone-1', brand: 'Samsung', model: 'Galaxy S24 Ultra' }]
+        : [];
+      const chain = {
+        from: () => chain,
+        where: () => chain,
+        limit: () => Promise.resolve(rows),
+      };
+      return { select: () => chain } as unknown as AppDb;
+    }
+
+    function fakeRetriever(chunks: readonly { id: string; text: string }[]) {
+      const search = vi.fn(async () => ({
+        chunks: chunks.map((c, i) => ({
+          chunkId: c.id,
+          sourceId: `s-${i}`,
+          text: c.text,
+          source: {
+            id: `s-${i}`,
+            title: 't',
+            type: 'article' as const,
+            url: 'https://example.com/a',
+            author: null,
+            channel: null,
+            publishedAt: null,
+          },
+          score: 0.9,
+        })),
+        debug: {
+          phoneId: 'phone-1',
+          query: 'q',
+          vector: { count: chunks.length, ms: 3, maxSimilarity: chunks.length ? 0.9 : 0 },
+          fts: { count: chunks.length, ms: 2 },
+          rrf: { count: chunks.length, ms: 1 },
+          mmr: { count: chunks.length, ms: 1 },
+          coverage: { sourceCount: chunks.length, relaxed: false },
+          totalMs: 7,
+        },
+      }));
+      return { search } as unknown as HybridRetriever & { search: typeof search };
+    }
+
+    it('invokes the retriever and records measured stage timings', async () => {
+      const retriever = fakeRetriever([
+        { id: CHUNK_A, text: 'The battery lasts over 8 hours screen-on time in tests.' },
+        { id: CHUNK_B, text: 'Charging reaches 50% in about 25 minutes.' },
+      ]);
+      const result = await runInteractiveSimulation({
+        db: fakeDb(),
+        retriever,
+        queryType: 'rag',
+        caseId: 'rag-001',
+      });
+      expect(retriever.search).toHaveBeenCalledTimes(1);
+      expect(result.stageTimings.denseVectorScanMs).toBe(3);
+      expect(result.stageTimings.sparseFullTextScanMs).toBe(2);
+      expect(result.diffNotes.join(' ')).toContain('Provider track: stub');
     });
 
-    expect(result.caseId).toBe('rag-001');
-    expect(result.queryType).toBe('rag');
-    expect(result.actual.citations).toBeDefined();
-    expect(result.actual.citations!.length).toBe(2);
-    expect(result.hallucinationAudit.passed).toBe(true);
-    expect(result.hallucinationAudit.phantomCitations).toHaveLength(0);
-
-    // Verify retrieval stage breakdown
-    expect(result.stageTimings.denseVectorScanMs).toBeDefined();
-    expect(result.stageTimings.sparseFullTextScanMs).toBeDefined();
-    expect(result.stageTimings.rrfFusionMs).toBeDefined();
-    expect(result.stageTimings.mmrRerankMs).toBeDefined();
-    expect(result.stageTimings.generationMs).toBeDefined();
-  });
-
-  it('simulates a hallucination trap with safe abstention and refutation', async () => {
-    const result = await runInteractiveSimulation({
-      queryType: 'hallucination',
-      caseId: 'rag-022', // Solar charging panel on S24 Ultra
+    it('does not mark a case as passing when retrieval finds nothing for an answerable question', async () => {
+      const retriever = fakeRetriever([]);
+      const result = await runInteractiveSimulation({
+        db: fakeDb(),
+        retriever,
+        queryType: 'rag',
+        caseId: 'rag-001',
+      });
+      expect(retriever.search).toHaveBeenCalledTimes(1);
+      expect(result.actual.abstained).toBe(true);
+      expect(result.diffStatus).toBe('fail');
     });
 
-    expect(result.queryType).toBe('hallucination');
-    expect(result.actual.abstained).toBe(true);
-    expect(result.hallucinationAudit.safeAbstentionVerified).toBe(true);
-    expect(result.hallucinationAudit.ungroundedClaimsDetected).toBe(false);
-    expect(result.diffStatus).toBe('pass');
+    it('passes a hallucination trap only when the pipeline actually abstains', async () => {
+      const retriever = fakeRetriever([]);
+      const result = await runInteractiveSimulation({
+        db: fakeDb(),
+        retriever,
+        queryType: 'hallucination',
+        caseId: 'rag-022',
+      });
+      expect(retriever.search).toHaveBeenCalledTimes(1);
+      expect(result.actual.abstained).toBe(true);
+      expect(result.hallucinationAudit.safeAbstentionVerified).toBe(true);
+      expect(result.diffStatus).toBe('pass');
+    });
+
+    it('fails a hallucination trap when the pipeline answers instead of abstaining', async () => {
+      const retriever = fakeRetriever([
+        { id: CHUNK_A, text: 'The battery lasts over 8 hours screen-on time in tests.' },
+      ]);
+      const result = await runInteractiveSimulation({
+        db: fakeDb(),
+        retriever,
+        queryType: 'hallucination',
+        caseId: 'rag-022',
+      });
+      expect(result.actual.abstained).toBe(false);
+      expect(result.diffStatus).toBe('fail');
+    });
+
+    it('reports a failure when the phone is missing, and throws when no retriever exists', async () => {
+      const missing = await runInteractiveSimulation({
+        db: fakeDb(false),
+        retriever: fakeRetriever([]),
+        queryType: 'rag',
+        caseId: 'rag-001',
+      });
+      expect(missing.diffStatus).toBe('fail');
+      await expect(
+        runInteractiveSimulation({ queryType: 'rag', caseId: 'rag-001' }),
+      ).rejects.toThrow(/Not run/);
+    });
   });
 
   it('throws informative error when live track is requested without a live GEMINI_API_KEY', async () => {

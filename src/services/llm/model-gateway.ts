@@ -7,8 +7,7 @@
  *
  * 1. LOW REASONING EFFORT (Schema extractions, infobox parsing, intent classification):
  *    - Routes to Groq Cloud (Llama 3.3) or Google Gemini Flash with `thinkingBudget: 0`.
- *    - Suppresses internal reasoning tokens (eliminating 5,750+ CoT tokens).
- *    - Cuts token cost by 94.0% and drops latency from 32.4s to 0.8s.
+ *    - Suppresses internal reasoning tokens. Savings are not measured in this repo.
  *
  * 2. MEDIUM REASONING EFFORT (Grounded Q&A, conversational dialogue turns):
  *    - Routes to Google Gemini 2.5 Flash or Groq Llama 3.3 70B for balanced speed & grounding.
@@ -106,7 +105,7 @@ export class ModelGateway implements LlmProvider {
         reasoningEffort: 'low',
         thinkingBudget: 0,
         reason:
-          'Structured extraction: zero thinking budget eliminates 5,750+ reasoning tokens, dropping latency 32.4s -> 0.8s',
+          'Structured extraction: zero thinking budget, so no reasoning tokens are spent on schema output',
       };
     }
 
