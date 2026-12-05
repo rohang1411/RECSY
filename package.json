@@ -32,6 +32,7 @@
     "check:bundle": "tsx scripts/check-bundle-budget.ts",
     "check:legal": "tsx scripts/check-legal-placeholders.ts",
     "check:consistency": "tsx scripts/check-codebase-consistency.ts",
+    "check:consistency:write": "tsx scripts/check-codebase-consistency.ts --write",
     "check:metrics": "tsx scripts/check-metric-provenance.ts",
     "db:ping": "tsx --import ./scripts/load-env.mjs scripts/db-ping.ts",
     "db:generate": "node --import ./scripts/load-env.mjs ./node_modules/drizzle-kit/bin.cjs generate",
