@@ -198,21 +198,21 @@ To ensure human engineers and autonomous agents can diagnose any issue without f
 
 ## 5. Verification Record & Regression Invariants
 
-| Component / Test Suite                                                        | Tests Run                 | Result   | Evidence / SLA                                              |
-| :---------------------------------------------------------------------------- | :------------------------ | :------- | :---------------------------------------------------------- |
-| `src/lib/metered-fetch.test.ts`                                               | 19 passed                 | PASS     | Flat, nested, string, and object payloads verified          |
-| `src/services/recommender/run-recommendation.test.ts`                         | 11 passed                 | PASS     | Embed rejection recovery and logging verified               |
-| `src/services/metering/http-errors.test.ts`                                   | 11 passed                 | PASS     | String message + details verified across routes             |
-| `src/services/internal/integrity-audit.test.ts`                               | 4 passed                  | PASS     | Fallback failure & report metrics verified                  |
-| `src/app/internal/command-center/_components/system-integrity-radar.test.tsx` | 4 passed                  | PASS     | Nominal, warning, and failure rendering verified            |
-| `src/app/internal/command-center/page.test.tsx`                               | 2 passed                  | PASS     | Logger integration & fallback rendering verified            |
-| `src/app/api/recommend/route.test.ts`                                         | 21 passed                 | PASS     | Full pipeline lease commitment and replay verified          |
-| `src/app/api/recommend/route.characterization.test.ts`                        | 6 passed                  | PASS     | Route security, rate limits, and validation verified        |
-| `scripts/ci-retrieval-gate.test.ts`                                           | 1 passed                  | PASS     | 0.885 Recall@8 (>=0.88 target), 27.14ms p99 (<=50ms target) |
-| `scripts/seed/creator-profiles.test.ts`                                       | 2 passed                  | PASS     | YouTube channel regex & uniqueness verified                 |
-| **Full Repository Test Suite**                                                | **219 files, 1427 tests** | **PASS** | **100% clean test execution**                               |
-| `pnpm typecheck`                                                              | Full project              | PASS     | **0 TypeScript errors**                                     |
-| `pnpm lint`                                                                   | ESLint + consistency      | PASS     | **0 errors, 0 warnings (100% clean)**                       |
+| Component / Test Suite                                                        | Tests Run                 | Result   | Evidence / SLA                                       |
+| :---------------------------------------------------------------------------- | :------------------------ | :------- | :--------------------------------------------------- |
+| `src/lib/metered-fetch.test.ts`                                               | 19 passed                 | PASS     | Flat, nested, string, and object payloads verified   |
+| `src/services/recommender/run-recommendation.test.ts`                         | 11 passed                 | PASS     | Embed rejection recovery and logging verified        |
+| `src/services/metering/http-errors.test.ts`                                   | 11 passed                 | PASS     | String message + details verified across routes      |
+| `src/services/internal/integrity-audit.test.ts`                               | 4 passed                  | PASS     | Fallback failure & report metrics verified           |
+| `src/app/internal/command-center/_components/system-integrity-radar.test.tsx` | 4 passed                  | PASS     | Nominal, warning, and failure rendering verified     |
+| `src/app/internal/command-center/page.test.tsx`                               | 2 passed                  | PASS     | Logger integration & fallback rendering verified     |
+| `src/app/api/recommend/route.test.ts`                                         | 21 passed                 | PASS     | Full pipeline lease commitment and replay verified   |
+| `src/app/api/recommend/route.characterization.test.ts`                        | 6 passed                  | PASS     | Route security, rate limits, and validation verified |
+| `scripts/ci-retrieval-gate.test.ts`                                           | removed                   | n/a      | Asserted generated values; removed in Plan 35 WP-01  |
+| `scripts/seed/creator-profiles.test.ts`                                       | 2 passed                  | PASS     | YouTube channel regex & uniqueness verified          |
+| **Full Repository Test Suite**                                                | **219 files, 1427 tests** | **PASS** | **100% clean test execution**                        |
+| `pnpm typecheck`                                                              | Full project              | PASS     | **0 TypeScript errors**                              |
+| `pnpm lint`                                                                   | ESLint + consistency      | PASS     | **0 errors, 0 warnings (100% clean)**                |
 
 ---
 

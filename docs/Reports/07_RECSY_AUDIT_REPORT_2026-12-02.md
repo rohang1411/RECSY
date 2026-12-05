@@ -1,5 +1,7 @@
 # RECSY v2: System Audit, Market Research, Code and Evaluation Review
 
+<!-- not-a-metric:file (quotes external studies, estimates and previously fabricated figures; see scripts/check-metric-provenance.ts) -->
+
 > | Field           | Value                                                                                        |
 > | --------------- | -------------------------------------------------------------------------------------------- |
 > | Version         | 1.1.0 (corrected 2026-12-04; see the correction note below the table)                        |

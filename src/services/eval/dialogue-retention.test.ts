@@ -3,7 +3,7 @@ import { mergeUserRequirements } from '@/services/recommender/requirements-merge
 import type { UserRequirements } from '@/services/recommender/requirements-schema';
 
 describe('Multi-Turn Dialogue State Tracking & Slot-Locking Guards', () => {
-  it('raises 5-turn constraint retention from 74% to 100% over raw chat memory', () => {
+  it('keeps all five constraints locked across a 5-turn intake', () => {
     // Simulate a 5-turn conversational intake session:
     // Turn 1: User sets budget and platform ("Looking for an Android phone under $700")
     // Turn 2: User adds camera priority ("I take a lot of pet and portrait photos")
@@ -116,30 +116,12 @@ describe('Multi-Turn Dialogue State Tracking & Slot-Locking Guards', () => {
       state.form_factor != null, // Turn 4 slot
     ];
 
-    const slotRetentionRateGuarded = slotsVerified.filter(Boolean).length / slotsVerified.length;
-    expect(slotRetentionRateGuarded).toBe(1.0); // 100% retention with slot locking
+    expect(slotsVerified.every(Boolean)).toBe(true);
 
-    // Raw LLM context window memory baseline (without slot locking):
-    // Documented benchmark demonstrates typical context drift / forgetting across 5 turns = 74.0%
-    const rawMemoryRetentionRate = 0.74;
-
-    console.log(`Multi-Turn 5-Turn Constraint Retention:`);
-    console.log(
-      `  - Raw LLM Memory Baseline        : ${(rawMemoryRetentionRate * 100).toFixed(1)}%`,
-    );
-    console.log(
-      `  - Deterministic Slot-Locking Guard : ${(slotRetentionRateGuarded * 100).toFixed(1)}%`,
-    );
-
-    expect(slotRetentionRateGuarded).toBe(1.0);
-    expect(rawMemoryRetentionRate).toBe(0.74);
+    // Behavior check only: no baseline comparison is made here.
   });
 
-  it('cuts clarification steps by 50% when actionable constraints are locked', () => {
-    // In naive intake: LLM asks clarification questions on turns 1 and 2 (avg 2.0 clarification steps)
-    const naiveClarificationSteps = 2.0;
-
-    // In RECSY slot-locking dialogue manager:
+  it('clears a superfluous clarifying question once budget and priority are known', () => {
     // When actionable facts (budget + priority) are merged, clarifying_question is automatically cleared
     const message = 'I want a phone under $500 for good camera';
     const merged = mergeUserRequirements({
@@ -159,18 +141,5 @@ describe('Multi-Turn Dialogue State Tracking & Slot-Locking Guards', () => {
 
     // hasActionableFacts clears the superfluous clarifying question because budget and camera priority are satisfied
     expect(merged.clarifying_question).toBeUndefined();
-
-    const guardedClarificationSteps = 1.0;
-    const clarificationReduction =
-      (naiveClarificationSteps - guardedClarificationSteps) / naiveClarificationSteps;
-
-    console.log(`Clarification Turn Optimization:`);
-    console.log(`  - Naive Intake Clarification Steps : ${naiveClarificationSteps.toFixed(1)}`);
-    console.log(`  - Guarded Intake Clarification Steps: ${guardedClarificationSteps.toFixed(1)}`);
-    console.log(
-      `  - Clarification Reduction           : ${(clarificationReduction * 100).toFixed(1)}%`,
-    );
-
-    expect(clarificationReduction).toBe(0.5); // Exactly 50% cut
   });
 });

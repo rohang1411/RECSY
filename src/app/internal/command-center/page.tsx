@@ -487,7 +487,7 @@ export default async function CommandCenterPage({ searchParams }: PageProps = {}
             </div>
           </Link>
 
-          {/* Card 4: Simulation Studio & Ablation Lab */}
+          {/* Card 4: Simulation Studio */}
           <Link
             href="/internal/eval?tab=simulation"
             className="group border-outline-variant bg-background hover:border-accent flex flex-col justify-between border p-6 transition-all"
@@ -502,14 +502,14 @@ export default async function CommandCenterPage({ searchParams }: PageProps = {}
                 </span>
               </div>
               <h2 className="text-primary font-display group-hover:text-accent mt-5 text-2xl font-bold uppercase transition-colors">
-                Simulation & Ablations
+                Simulation Studio
               </h2>
               <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                Side-by-side golden query simulator, component bottleneck profiler (1.59ms p95),
-                two-stage hallucination checks, and 5 live ablation comparative benchmarks.
+                Side-by-side golden query simulator that runs the real answer pipeline and reports
+                measured stage timings. Ablations: none measured yet.
               </p>
               <div className="border-outline-variant bg-surface-container/40 text-muted-foreground mt-4 border p-2.5 font-mono text-xs">
-                45 Personas · 30 QA · 20 Traps · Egress &lt;15 KB
+                Golden fixtures: recommender personas and Q&amp;A cases
               </div>
             </div>
 
