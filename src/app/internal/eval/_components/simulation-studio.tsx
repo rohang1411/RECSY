@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { SimulationResult } from '@/services/eval/runners/simulation-runner';
-import type { AblationMetricReport } from '@/services/eval/runners/ablation-runner';
 
 interface SimulationStudioProps {
   readonly accessToken?: string;
@@ -40,10 +39,6 @@ export function SimulationStudio({ accessToken }: SimulationStudioProps) {
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [simulationResult, setSimulationResult] = useState<SimulationResult | null>(null);
 
-  // Ablations state
-  const [ablations, setAblations] = useState<readonly AblationMetricReport[]>([]);
-  const [runningAblation, setRunningAblation] = useState<string | null>(null);
-
   // Fetch inventory
   useEffect(() => {
     async function loadInventory() {
@@ -51,19 +46,12 @@ export function SimulationStudio({ accessToken }: SimulationStudioProps) {
         const headers: Record<string, string> = {};
         if (accessToken) headers['x-recsy-eval-token'] = accessToken;
 
-        const [simRes, ablatRes] = await Promise.all([
-          fetch('/api/internal/eval/simulate', { headers }),
-          fetch('/api/internal/eval/ablation', { headers }),
-        ]);
+        const simRes = await fetch('/api/internal/eval/simulate', { headers });
 
         if (simRes.ok) {
           const data = await simRes.json();
           if (data.personas) setPersonas(data.personas);
           if (data.qaQueries) setQaQueries(data.qaQueries);
-        }
-        if (ablatRes.ok) {
-          const data = await ablatRes.json();
-          if (data.ablations) setAblations(data.ablations);
         }
       } catch (err) {
         console.error('Failed to load simulation inventory', err);
@@ -120,35 +108,6 @@ export function SimulationStudio({ accessToken }: SimulationStudioProps) {
       toast.error(err instanceof Error ? err.message : 'Simulation failed');
     } finally {
       setIsSimulating(false);
-    }
-  };
-
-  const handleRunAblation = async (ablationType: string) => {
-    setRunningAblation(ablationType);
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (accessToken) headers['x-recsy-eval-token'] = accessToken;
-
-      const res = await fetch('/api/internal/eval/ablation', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ ablationType }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Ablation benchmark failed');
-      }
-
-      if (data.report) {
-        setAblations((prev) =>
-          prev.map((a) => (a.ablationType === data.report.ablationType ? data.report : a)),
-        );
-      }
-      toast.success(`Ablation calculated: +${data.report.delta.relativeGainPercent}% gain!`);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Ablation failed');
-    } finally {
-      setRunningAblation(null);
     }
   };
 
@@ -629,92 +588,16 @@ export function SimulationStudio({ accessToken }: SimulationStudioProps) {
         </div>
       )}
 
-      {/* Controlled Ablation Comparison Lab */}
+      {/* Ablations: none are measured yet (Plan 35 WP-01). */}
       <div className="border-border/40 bg-card/40 border p-6">
-        <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <div>
-            <h3 className="font-mono text-xs font-bold tracking-wider text-white uppercase">
-              2. Controlled Pipeline Ablation Benchmarks (Before vs After)
-            </h3>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              Measure the exact mathematical delta (statistical lift) introduced by each core
-              optimization.
-            </p>
-          </div>
-          <span className="bg-muted px-2 py-1 font-mono text-xs text-slate-300">
-            5 Verified Experiments
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {ablations.map((ablation) => (
-            <div
-              key={ablation.ablationType}
-              className="border-border/40 bg-background/70 border p-4"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h4 className="font-mono text-xs font-bold text-white">{ablation.name}</h4>
-                  <p className="text-muted-foreground mt-1 text-[11px] leading-relaxed">
-                    {ablation.description}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRunAblation(ablation.ablationType)}
-                  disabled={runningAblation === ablation.ablationType}
-                  className="bg-muted hover:bg-muted/80 text-foreground shrink-0 px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-colors"
-                >
-                  {runningAblation === ablation.ablationType ? 'Calculating...' : 'Recalculate'}
-                </button>
-              </div>
-
-              <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3 font-mono text-xs">
-                {/* Baseline */}
-                <div className="border-border/20 bg-muted/20 border p-2">
-                  <span className="text-muted-foreground block text-[10px] uppercase">
-                    Baseline
-                  </span>
-                  <span className="block truncate text-[11px] text-slate-300">
-                    {ablation.baseline.primaryMetricName}:
-                  </span>
-                  <span className="font-bold text-slate-200">
-                    {ablation.baseline.primaryMetricValue}
-                  </span>
-                </div>
-
-                {/* Optimized */}
-                <div className="border-border/20 bg-muted/20 border p-2">
-                  <span className="text-muted-foreground block text-[10px] uppercase">
-                    Optimized
-                  </span>
-                  <span className="block truncate text-[11px] text-slate-300">
-                    {ablation.optimized.primaryMetricName}:
-                  </span>
-                  <span className="font-bold text-emerald-400">
-                    {ablation.optimized.primaryMetricValue}
-                  </span>
-                </div>
-
-                {/* Delta Lift */}
-                <div className="border border-emerald-500/20 bg-emerald-950/20 p-2">
-                  <span className="block text-[10px] text-emerald-400 uppercase">Delta Lift</span>
-                  <span className="text-base font-extrabold text-emerald-400">
-                    +{ablation.delta.relativeGainPercent}%
-                  </span>
-                  <span className="text-muted-foreground block text-[9px]">
-                    {ablation.delta.pValue ? `p=${ablation.delta.pValue}` : '100% Guaranteed'}
-                  </span>
-                </div>
-              </div>
-
-              <p className="mt-3 text-[11px] text-slate-300">
-                <span className="font-bold text-emerald-400">Takeaway: </span>
-                {ablation.delta.keyTakeaway}
-              </p>
-            </div>
-          ))}
-        </div>
+        <h3 className="font-mono text-xs font-bold tracking-wider text-white uppercase">
+          2. Pipeline ablations
+        </h3>
+        <p className="text-muted-foreground mt-2 text-xs">
+          No measured ablation yet. Earlier versions of this panel showed generated numbers, which
+          were removed. Ablations will appear here once they are produced from stored evaluation
+          runs.
+        </p>
       </div>
     </div>
   );

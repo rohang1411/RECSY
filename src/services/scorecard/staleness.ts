@@ -10,11 +10,12 @@ import type { AppDb } from '@/services/db/client';
 
 export async function computeChunkFingerprint(db: AppDb, phoneId: string): Promise<string> {
   const result = await db.execute<{ fingerprint: string }>(
-    sql`SELECT md5(string_agg(c.id::text, ',' ORDER BY c.id)) AS fingerprint
+    sql`SELECT md5(string_agg(coalesce(c.content_hash, c.id::text), ',' ORDER BY coalesce(c.content_hash, c.id::text))) AS fingerprint
         FROM chunks c
         JOIN sources s ON s.id = c.source_id
         WHERE c.phone_id = ${phoneId}
-          AND s.status = 'active'`,
+          AND s.status = 'active'
+          AND c.status = 'active'`,
   );
 
   return result[0]?.fingerprint || '';

@@ -137,6 +137,7 @@ export class VectorSearch implements Retriever {
             JOIN sources s ON s.id = c.source_id
            WHERE c.phone_id = ${phoneId}
              AND s.status   = 'active'
+             AND c.status   = 'active'
            ORDER BY c.embedding <=> ${vecLit}::vector
            LIMIT ${k}
         `
@@ -160,6 +161,7 @@ export class VectorSearch implements Retriever {
             JOIN sources s ON s.id = c.source_id
            WHERE c.phone_id = ${phoneId}
              AND s.status   = 'active'
+             AND c.status   = 'active'
            ORDER BY c.embedding <=> ${vecLit}::vector
            LIMIT ${k}
         `;

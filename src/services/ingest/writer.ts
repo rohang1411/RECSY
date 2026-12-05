@@ -6,14 +6,16 @@
  *      row's `content_hash` matches the candidate's hash, this is a no-op
  *      and the writer returns `{ skipped: true }` — the caller should NOT
  *      re-embed or re-insert chunks.
- *   2. Otherwise, replace the source's chunks atomically: delete-by-source
- *      then insert the new batch with their embeddings.
+ *   2. Otherwise, sync the source's chunks atomically by content hash (Plan 35
+ *      WP-05): rows whose hash is unchanged keep their ID (and embedding when none
+ *      is supplied), new hashes are inserted, and rows that disappeared are marked
+ *      `retired` instead of being deleted.
  *   3. Append an `ingest_runs` row capturing per-source telemetry.
  *
  * All DB work for a single source happens in one transaction so a partial
  * failure leaves no half-written state.
  */
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { chunks, ingestRuns, phones, sourcePhoneLinks, sources } from '@/services/db/schema';
 import { logger } from '@/services/logger';
@@ -21,9 +23,110 @@ import { logger } from '@/services/logger';
 import type { getDb } from '../db/client';
 import { matchAliases, type AliasRow } from './agents/alias-match';
 import { classifyIngestError, computeRetryAfter } from './error-classify';
+import { chunkContentHashes } from './hashing';
 import type { IngestErrorCode, IngestStage, RawChunk, RawSource, SourceType } from './types';
 
 export type Db = ReturnType<typeof getDb>;
+
+/** Marker for "keep the stored embedding"; replaced during `syncChunks`. */
+export const EMBEDDING_REUSE: number[] = [];
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Brings a source's chunk rows in line with `rows` by content hash (Plan 35 WP-05).
+ * Returns the number of active chunk rows for the source afterwards.
+ */
+export async function syncChunks(
+  tx: Tx,
+  sourceId: string,
+  rows: readonly (typeof chunks.$inferInsert)[],
+): Promise<number> {
+  const existing = await tx
+    .select({ id: chunks.id, contentHash: chunks.contentHash, status: chunks.status })
+    .from(chunks)
+    .where(eq(chunks.sourceId, sourceId));
+  const plan = planChunkSync(sourceId, existing, rows);
+
+  for (const u of plan.update) {
+    const { embedding, embeddingModel, ...rest } = u.row;
+    await tx
+      .update(chunks)
+      .set({
+        ...rest,
+        ...(embedding === EMBEDDING_REUSE ? {} : { embedding, embeddingModel }),
+        contentHash: u.contentHash,
+        status: 'active',
+        retiredAt: null,
+      })
+      .where(eq(chunks.id, u.id));
+  }
+
+  if (plan.retire.length > 0) {
+    await tx
+      .update(chunks)
+      .set({ status: 'retired', retiredAt: new Date() })
+      .where(inArray(chunks.id, [...plan.retire]));
+  }
+
+  if (plan.insert.length > 0) await tx.insert(chunks).values([...plan.insert]);
+
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(chunks)
+    .where(and(eq(chunks.sourceId, sourceId), eq(chunks.status, 'active')));
+  return n;
+}
+
+export interface ChunkSyncPlan {
+  /** New rows (with `contentHash` set). */
+  readonly insert: readonly (typeof chunks.$inferInsert)[];
+  /** Existing rows that stay (same ID), reactivated if they were retired. */
+  readonly update: readonly {
+    readonly id: string;
+    readonly contentHash: string;
+    readonly row: typeof chunks.$inferInsert;
+  }[];
+  /** IDs of active rows that are no longer produced. */
+  readonly retire: readonly string[];
+}
+
+/** Pure decision step of {@link syncChunks}: compares existing rows to the new set by hash. */
+export function planChunkSync(
+  sourceId: string,
+  existing: readonly {
+    readonly id: string;
+    readonly contentHash: string | null;
+    readonly status: 'active' | 'retired';
+  }[],
+  rows: readonly (typeof chunks.$inferInsert)[],
+): ChunkSyncPlan {
+  const hashes = chunkContentHashes(
+    sourceId,
+    rows.map((r) => ({ phoneId: r.phoneId, rawExcerpt: r.rawExcerpt ?? r.text })),
+  );
+  const byHash = new Map(
+    existing.filter((e) => e.contentHash !== null).map((e) => [e.contentHash as string, e]),
+  );
+  const insert: Array<typeof chunks.$inferInsert> = [];
+  const update: Array<{ id: string; contentHash: string; row: typeof chunks.$inferInsert }> = [];
+  const kept = new Set<string>();
+  rows.forEach((row, i) => {
+    const contentHash = hashes[i]!;
+    const hit = byHash.get(contentHash);
+    if (hit) {
+      kept.add(hit.id);
+      update.push({ id: hit.id, contentHash, row });
+      return;
+    }
+    if (row.embedding === EMBEDDING_REUSE) {
+      throw new Error('chunk has no embedding and no stored row with the same content hash');
+    }
+    insert.push({ ...row, contentHash, status: 'active' });
+  });
+  const retire = existing.filter((e) => e.status === 'active' && !kept.has(e.id)).map((e) => e.id);
+  return { insert, update, retire };
+}
 
 export interface WriteSourceInput {
   readonly phoneId: string;
@@ -81,7 +184,12 @@ export interface SourceEnrichment {
 
 export interface PreparedChunk {
   readonly raw: RawChunk;
-  readonly embedding: readonly number[];
+  /**
+   * Embedding of `raw.text`. `null` means "reuse the stored embedding": allowed only when a row
+   * with the same content hash already exists for this source (Plan 35 WP-05); otherwise the
+   * write fails rather than storing a chunk without a vector.
+   */
+  readonly embedding: readonly number[] | null;
 }
 
 export interface WriteResult {
@@ -231,9 +339,7 @@ export class IngestionWriter {
         }
         const sourceId = upserted.id;
 
-        // 4. Replace chunks for this source atomically.
-        await tx.delete(chunks).where(eq(chunks.sourceId, sourceId));
-
+        // 4. Sync chunks for this source by content hash (never delete; retire instead).
         let totalChunksInserted = 0;
         if (preparedChunks.length > 0) {
           const chunksToInsert: Array<typeof chunks.$inferInsert> = preparedChunks.map((pc) => ({
@@ -247,7 +353,7 @@ export class IngestionWriter {
             endTs: pc.raw.endTs ?? null,
             anchor: pc.raw.anchor ?? null,
             tokens: pc.raw.tokens,
-            embedding: [...pc.embedding],
+            embedding: pc.embedding ? [...pc.embedding] : EMBEDDING_REUSE,
             embeddingModel,
             metadata: (pc.raw.metadata ?? {}) as Record<string, unknown>,
           }));
@@ -278,7 +384,7 @@ export class IngestionWriter {
                     endTs: pc.raw.endTs ?? null,
                     anchor: pc.raw.anchor ?? null,
                     tokens: pc.raw.tokens + 15,
-                    embedding: [...pc.embedding], // Reuses precomputed 768-D vector; 0 extra LLM calls!
+                    embedding: pc.embedding ? [...pc.embedding] : EMBEDDING_REUSE, // Reuses the precomputed vector; 0 extra LLM calls.
                     embeddingModel,
                     metadata: {
                       ...((pc.raw.metadata ?? {}) as Record<string, unknown>),
@@ -291,8 +397,9 @@ export class IngestionWriter {
             }
           }
 
-          await tx.insert(chunks).values(chunksToInsert);
-          totalChunksInserted = chunksToInsert.length;
+          totalChunksInserted = await syncChunks(tx, sourceId, chunksToInsert);
+        } else {
+          totalChunksInserted = await syncChunks(tx, sourceId, []);
         }
 
         // 5. Replace source_phone_links for this source atomically. One row

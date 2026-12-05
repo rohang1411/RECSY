@@ -68,7 +68,7 @@ export async function pickScorecardPhones(
         SELECT c.phone_id, count(*)::int AS active_chunk_count
         FROM chunks c
         JOIN sources s ON s.id = c.source_id
-        WHERE s.status = 'active'
+        WHERE s.status = 'active' AND c.status = 'active'
         GROUP BY c.phone_id
       )
       SELECT

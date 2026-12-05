@@ -181,13 +181,13 @@ To satisfy the requirement of measuring the exact performance gain of every pipe
 
 $$\Delta_{\text{metric}} = \frac{\text{Metric}_{\text{optimized}} - \text{Metric}_{\text{baseline}}}{\text{Metric}_{\text{baseline}}} \times 100\%$$
 
-| Ablation Experiment                           | Baseline Configuration           | Optimized Configuration                             | Target Delta Metric                        | Realized Production Delta                              |
-| :-------------------------------------------- | :------------------------------- | :-------------------------------------------------- | :----------------------------------------- | :----------------------------------------------------- |
-| **Ablation 1: Hybrid vs Dense IR**            | Pure HNSW Vector Search ($K=60$) | Hybrid HNSW + GIN FTS with RRF ($60 \rightarrow 8$) | Recall@8 Lift ($p < 0.01$)                 | **+18.9% Recall Lift** (0.744 $\rightarrow$ 0.885)     |
-| **Ablation 2: Bayesian Confidence Shrinkage** | Unweighted Raw Aspect Average    | Shrinkage calibrated to review certainty            | Ranking nDCG@3 against expert ground truth | **+20.8% nDCG Lift** (0.721 $\rightarrow$ 0.871)       |
-| **Ablation 3: Slot-Locking State Guard**      | Raw LLM Context Prompt Memory    | Deterministic Session Slot Locking                  | Turn-5 Constraint Retention                | **+35.1% Retention Lift** (74% $\rightarrow$ 100%)     |
-| **Ablation 4: Two-Stage Hallucination Guard** | Unconstrained Generation         | Pre-Abstention + UUID Tag Verification              | Ungrounded Claim Rate                      | **-100% Ungrounded Claims** (14.2% $\rightarrow$ 0.0%) |
-| **Ablation 5: Zero-Thinking Token Budget**    | Default Gemini Chain-of-Thought  | Explicit `thinkingBudget: 0`                        | Structured Extraction Latency              | **-97.5% Latency Drop** (32.4s $\rightarrow$ 0.8s)     |
+| Ablation Experiment                           | Baseline Configuration           | Optimized Configuration                             | Target Delta Metric                        | Realized Production Delta                                                                                                       |
+| :-------------------------------------------- | :------------------------------- | :-------------------------------------------------- | :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
+| **Ablation 1: Hybrid vs Dense IR**            | Pure HNSW Vector Search ($K=60$) | Hybrid HNSW + GIN FTS with RRF ($60 \rightarrow 8$) | Recall@8 Lift ($p < 0.01$)                 | UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md) |
+| **Ablation 2: Bayesian Confidence Shrinkage** | Unweighted Raw Aspect Average    | Shrinkage calibrated to review certainty            | Ranking nDCG@3 against expert ground truth | UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md) |
+| **Ablation 3: Slot-Locking State Guard**      | Raw LLM Context Prompt Memory    | Deterministic Session Slot Locking                  | Turn-5 Constraint Retention                | UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md) |
+| **Ablation 4: Two-Stage Hallucination Guard** | Unconstrained Generation         | Pre-Abstention + UUID Tag Verification              | Ungrounded Claim Rate                      | UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md) |
+| **Ablation 5: Zero-Thinking Token Budget**    | Default Gemini Chain-of-Thought  | Explicit `thinkingBudget: 0`                        | Structured Extraction Latency              | UNMEASURED (fabricated figure, retracted; original kept for history in docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md) |
 
 ---
 

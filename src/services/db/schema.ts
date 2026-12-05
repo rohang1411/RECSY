@@ -383,11 +383,23 @@ export const chunks = pgTable(
     rawExcerpt: text('raw_excerpt'),
     contextualPreamble: text('contextual_preamble'),
     metadata: jsonb('metadata').notNull().$type<Record<string, unknown>>().default({}),
+    /**
+     * Content address (Plan 35 WP-05): sha256 of source, phone, scheme version, occurrence and raw
+     * excerpt. Stable across re-ingest. NULL only for rows written by older code paths.
+     */
+    contentHash: text('content_hash'),
+    /** `retired` chunks are no longer retrieved but still resolve for saved answers and labels. */
+    status: text('status').$type<'active' | 'retired'>().notNull().default('active'),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('chunks_phone_id_idx').on(t.phoneId),
     index('chunks_source_id_idx').on(t.sourceId),
+    uniqueIndex('chunks_source_content_hash_uq').on(t.sourceId, t.contentHash),
+    index('chunks_phone_active_idx')
+      .on(t.phoneId)
+      .where(sql`${t.status} = 'active'`),
     index('chunks_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
   ],
 );
