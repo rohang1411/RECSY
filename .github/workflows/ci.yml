@@ -41,6 +41,13 @@ jobs:
       - name: Prettier check
         run: pnpm format:check
 
+      # Plan 35 WP-04: metrics in docs/UI copy need a [run:<id>] reference; no loop-index "hits".
+      # Checks lines this change adds, not history.
+      - name: Metric provenance
+        run: pnpm check:metrics --base "$METRIC_BASE"
+        env:
+          METRIC_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
         continue-on-error: true
