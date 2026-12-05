@@ -201,6 +201,70 @@ export function parseAddedLines(diff: string): Map<string, AddedLine[]> {
   return result;
 }
 
+/** Normalizes a line so a moved line matches its original (whitespace, table padding, mojibake). */
+export function normalizeForMove(text: string): string {
+  const repaired = text.replace(/[\u00c2-\u00f4][\u0080-\u00bf\u0152-\u2122]+/g, (m) => {
+    try {
+      const bytes: number[] = [];
+      for (const ch of m) {
+        const code = ch.charCodeAt(0);
+        bytes.push(code < 256 ? code : (CP1252[code] ?? -1));
+      }
+      if (bytes.includes(-1)) return m;
+      return Buffer.from(bytes).toString('utf8');
+    } catch {
+      return m;
+    }
+  });
+  return repaired
+    .replace(/\]\([^)]*\)/g, ']()')
+    .replace(/[\s|:-]+/g, ' ')
+    .trim();
+}
+
+/** Windows-1252 code points above 0x7f that decode back to a single byte. */
+const CP1252: Record<number, number> = {
+  0x20ac: 0x80,
+  0x201a: 0x82,
+  0x0192: 0x83,
+  0x201e: 0x84,
+  0x2026: 0x85,
+  0x2020: 0x86,
+  0x2021: 0x87,
+  0x02c6: 0x88,
+  0x2030: 0x89,
+  0x0160: 0x8a,
+  0x2039: 0x8b,
+  0x0152: 0x8c,
+  0x0153: 0x9c,
+  0x017d: 0x8e,
+  0x2018: 0x91,
+  0x2019: 0x92,
+  0x201c: 0x93,
+  0x201d: 0x94,
+  0x2022: 0x95,
+  0x2013: 0x96,
+  0x2014: 0x97,
+  0x02dc: 0x98,
+  0x2122: 0x99,
+  0x0161: 0x9a,
+  0x203a: 0x9b,
+  0x017e: 0x9e,
+  0x0178: 0x9f,
+};
+
+/** Collects the normalized text of every line the diff removes (anywhere in the change). */
+export function parseRemovedLines(diff: string): Set<string> {
+  const removed = new Set<string>();
+  for (const raw of diff.split('\n')) {
+    if (raw.startsWith('-') && !raw.startsWith('---')) {
+      const text = normalizeForMove(raw.slice(1));
+      if (text.length > 0) removed.add(text);
+    }
+  }
+  return removed;
+}
+
 function git(root: string, args: readonly string[]): string {
   return execFileSync('git', [...args], {
     cwd: root,
@@ -230,6 +294,15 @@ export function checkChanges(root: string, requestedBase: string): Violation[] {
   const base = resolveBase(root, requestedBase);
   const diff = git(root, ['diff', '--unified=0', '--no-color', '--no-ext-diff', `${base}...HEAD`]);
   const added = parseAddedLines(diff);
+  // A line that this change only moves (removed in one place, added unchanged in another) is not a
+  // new claim. Splitting a document must not re-flag every figure it already contained.
+  const removed = parseRemovedLines(diff);
+  for (const [file, ls] of added) {
+    added.set(
+      file,
+      ls.filter((l) => !removed.has(normalizeForMove(l.text))),
+    );
+  }
   // Include uncommitted work so the check also helps locally.
   const local = parseAddedLines(
     git(root, ['diff', '--unified=0', '--no-color', '--no-ext-diff', 'HEAD']),
