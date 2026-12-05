@@ -47,6 +47,7 @@ import type {
   SourceCandidate,
   SourceType,
 } from './types';
+import { chunkContentHashes } from './hashing';
 import { IngestionWriter, type Db } from './writer';
 
 /**
@@ -146,6 +147,42 @@ export class IngestOrchestrator {
         : (opts.curator ?? new CuratorAgent(opts.llm, opts.curatorOptions));
     this.disambiguator =
       opts.disambiguator === null ? null : (opts.disambiguator ?? new DisambiguatorAgent(opts.llm));
+  }
+
+  /**
+   * Indexes of `candidates` that can keep the vector already stored for the same source and
+   * phone: same content hash and identical stored text. Any failure to read means "reuse
+   * nothing", which only costs embedding calls.
+   */
+  private async findReusableChunks(
+    sourceId: string | undefined,
+    phoneId: string,
+    candidates: readonly { text: string; rawExcerpt: string }[],
+  ): Promise<Set<number>> {
+    const reusable = new Set<number>();
+    if (!sourceId) return reusable;
+    try {
+      const rows = await this.opts.db
+        .select({ contentHash: chunks.contentHash, text: chunks.text, status: chunks.status })
+        .from(chunks)
+        .where(and(eq(chunks.sourceId, sourceId), eq(chunks.phoneId, phoneId)));
+      if (!Array.isArray(rows)) return reusable;
+      const hashes = chunkContentHashes(
+        sourceId,
+        candidates.map((c) => ({ phoneId, rawExcerpt: c.rawExcerpt })),
+      );
+      const stored = new Map(
+        rows
+          .filter((r) => r.contentHash && r.status !== 'retired')
+          .map((r) => [r.contentHash, r.text]),
+      );
+      hashes.forEach((h, i) => {
+        if (stored.get(h) === candidates[i]!.text) reusable.add(i);
+      });
+    } catch {
+      reusable.clear();
+    }
+    return reusable;
   }
 
   private async loadAliases(): Promise<readonly AliasRow[]> {
@@ -323,6 +360,7 @@ export class IngestOrchestrator {
                 phoneId: phone.id,
                 chunkIndex: pc.chunkIndex,
                 text: `[COMPARISON EXCERPT: Symmetrical Link for ${phone.slug}]\n${pc.text}`,
+                rawExcerpt: pc.rawExcerpt ?? pc.text,
                 startTs: pc.startTs,
                 endTs: pc.endTs,
                 anchor: pc.anchor,
@@ -338,8 +376,22 @@ export class IngestOrchestrator {
           }
 
           if (secondaryChunksToInsert.length > 0) {
-            await this.opts.db.insert(chunks).values(secondaryChunksToInsert);
-            chunksWritten += secondaryChunksToInsert.length;
+            // Content-addressed (Plan 35 WP-05): re-running the link is a no-op, not a duplicate.
+            const hashes = chunkContentHashes(
+              existingSource.id,
+              secondaryChunksToInsert.map((c) => ({
+                phoneId: c.phoneId,
+                rawExcerpt: c.rawExcerpt ?? c.text,
+              })),
+            );
+            const inserted = await this.opts.db
+              .insert(chunks)
+              .values(secondaryChunksToInsert.map((c, i) => ({ ...c, contentHash: hashes[i]! })))
+              .onConflictDoNothing()
+              .returning({ id: chunks.id });
+            chunksWritten += Array.isArray(inserted)
+              ? inserted.length
+              : secondaryChunksToInsert.length;
           }
 
           await this.opts.db
@@ -586,12 +638,24 @@ export class IngestOrchestrator {
           };
         });
 
+        // Plan 35 WP-05: chunks whose content hash and text are unchanged keep their stored
+        // vector, so only new or changed chunks are sent to the embedding API.
+        const reusable = await this.findReusableChunks(
+          existingSource[0]?.id,
+          primaryPhone.id,
+          contextualizedChunks,
+        );
+
         let embeddingModel: string;
-        let embeddings: number[][];
+        let embeddings: Array<number[] | null>;
         try {
-          const embedResult = await this.embedder.embedAll(contextualizedChunks.map((c) => c.text));
-          embeddings = embedResult.embeddings;
+          const toEmbed = contextualizedChunks.filter((_, i) => !reusable.has(i));
+          const embedResult = await this.embedder.embedAll(toEmbed.map((c) => c.text));
           embeddingModel = embedResult.model;
+          let next = 0;
+          embeddings = contextualizedChunks.map((_, i) =>
+            reusable.has(i) ? null : embedResult.embeddings[next++]!,
+          );
         } catch (embedErr) {
           const code = classifyIngestError(embedErr);
           await this.writer.recordFailedRun({
@@ -613,7 +677,7 @@ export class IngestOrchestrator {
 
         const prepared = contextualizedChunks.map((rc, i) => ({
           raw: rc,
-          embedding: embeddings[i]!,
+          embedding: embeddings[i] ?? null,
         }));
         const result = await this.writer.writeSource({
           phoneId: primaryPhone.id,
