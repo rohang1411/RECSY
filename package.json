@@ -44,8 +44,6 @@
     "backfill:titles": "tsx --import ./scripts/load-env.mjs scripts/backfill-session-titles.ts",
     "retrieval:smoke": "tsx --import ./scripts/load-env.mjs scripts/retrieval-smoke.ts",
     "ci:retrieval-fixture": "tsx scripts/seed-retrieval-eval-fixture.ts",
-    "eval:ci-gate": "tsx scripts/ci-retrieval-gate.ts",
-    "eval:rag:tuning": "tsx scripts/eval-rag-tuning.ts",
     "eval:retrieval": "tsx --import ./scripts/load-env.mjs scripts/eval-retrieval.ts",
     "eval:benchmark": "tsx --import ./scripts/load-env.mjs scripts/eval-benchmark.ts",
     "eval:check": "tsx --import ./scripts/load-env.mjs scripts/eval-check.ts",
