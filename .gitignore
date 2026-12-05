@@ -163,6 +163,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 logs/
+!docs/context/logs/
 
 
 # --- Scratch / local temp -----------------------------------------------------

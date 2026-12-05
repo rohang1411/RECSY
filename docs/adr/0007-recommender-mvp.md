@@ -2,7 +2,7 @@
 
 Date: 2026-04-21  
 Status: Accepted  
-Supersedes: none. Narrows §11 in `RECSY_V2_PROJECT_CONTEXT.md` for the first
+Supersedes: none. Narrows §11 in `CURRENT_STATE.md` (old section numbers: see its section map) for the first
 shippable intake → picks flow.
 
 ## Context

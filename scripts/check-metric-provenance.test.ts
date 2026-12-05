@@ -129,6 +129,42 @@ describe('PR-style check on added lines', () => {
     expect(checkChanges(root, 'master')).toEqual([]);
   });
 
+  it('does not re-flag a line that this change only moves to another file', () => {
+    git('checkout', '-q', 'master');
+    write('docs/big.md', 'Legacy claim: 99% accuracy.\n');
+    commitAll('legacy claim');
+    git('checkout', '-q', 'feature');
+    git('rebase', '-q', 'master');
+    write('docs/big.md', 'Moved.\n');
+    write('docs/moved.md', 'Legacy claim: 99% accuracy.\n');
+    commitAll('move the line');
+    expect(checkChanges(root, 'master')).toEqual([]);
+  });
+
+  it('still flags a line that is changed while it is moved', () => {
+    git('checkout', '-q', 'master');
+    write('docs/big.md', 'Legacy claim: 99% accuracy.\n');
+    commitAll('legacy claim');
+    git('checkout', '-q', 'feature');
+    git('rebase', '-q', 'master');
+    write('docs/big.md', 'Moved.\n');
+    write('docs/moved.md', 'Legacy claim: 99.5% accuracy.\n');
+    commitAll('move and change the line');
+    expect(checkChanges(root, 'master').map((v) => v.rule)).toEqual(['doc-metric-without-run']);
+  });
+
+  it('treats a line with repaired garbled characters as the same moved line', () => {
+    git('checkout', '-q', 'master');
+    write('docs/big.md', 'Speed \u00e2\u20ac\u201d 99% accuracy.\n');
+    commitAll('garbled claim');
+    git('checkout', '-q', 'feature');
+    git('rebase', '-q', 'master');
+    write('docs/big.md', 'Moved.\n');
+    write('docs/moved.md', 'Speed \u2014 99% accuracy.\n');
+    commitAll('move and repair encoding');
+    expect(checkChanges(root, 'master')).toEqual([]);
+  });
+
   it('fails on loop-index hit generation and metric literals in code', () => {
     write(
       'src/services/eval/fake.ts',

@@ -4,7 +4,7 @@
 - **Date:** 2026-04-21
 - **Phase:** 2 (Ingestion)
 - **Supersedes:** the Python adapter direction sketched in §13 of
-  `RECSY_V2_PROJECT_CONTEXT.md` (now updated).
+  `CURRENT_STATE.md` (old section numbers: see its section map) (now updated).
 - **Extended by:** [ADR 0014](0014-automated-ingestion-curation.md) —
   automated tiered scheduling, Curator + Disambiguator agents, polite HTTP,
   GSMArena + YouTube-channel adapters, DB-driven source profiles.
@@ -127,7 +127,7 @@ scripts/
 
 ## References
 
-- `RECSY_V2_PROJECT_CONTEXT.md` §13 (will be rewritten to reflect this ADR)
+- `CURRENT_STATE.md` (old section numbers: see its section map) §13 (will be rewritten to reflect this ADR)
 - ADR 0001 (stack)
 - `youtubei.js` README
 - Reddit JSON API: https://www.reddit.com/dev/api/

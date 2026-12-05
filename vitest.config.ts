@@ -23,6 +23,7 @@ export default defineConfig({
     include: [
       'src/**/*.{test,spec}.{ts,tsx}',
       'test/security/**/*.test.ts',
+      'test/docs/**/*.test.ts',
       'scripts/**/*.test.ts',
     ],
     exclude: ['node_modules', '.next', 'tests/integration/**'],

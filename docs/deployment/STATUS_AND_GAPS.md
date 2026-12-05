@@ -260,7 +260,7 @@ One important doc note:
 
 For current truth, trust these files first:
 
-- `docs/RECSY_V2_PROJECT_CONTEXT.md`
+- `docs/CURRENT_STATE.md`
 - `docs/RECSY_V2_PROJECT_GUIDE.md`
 - `src/env.ts`
 - `.github/workflows/*.yml`

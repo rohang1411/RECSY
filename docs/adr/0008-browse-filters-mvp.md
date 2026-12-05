@@ -3,7 +3,7 @@
 Date: 2026-04-21  
 Status: Accepted  
 Supersedes: none. Narrows the “Browse + filter” row in
-`RECSY_V2_PROJECT_CONTEXT.md` §6.
+`CURRENT_STATE.md` (old section numbers: see its section map) §6.
 
 ## Context
 

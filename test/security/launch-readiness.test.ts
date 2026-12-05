@@ -67,13 +67,17 @@ describe('WP-21 Launch readiness & Go/No-go checklist', () => {
     expect(content).toContain('WP-21 Launch readiness');
   });
 
-  it('updates RECSY_V2_PROJECT_CONTEXT.md with Multi-User Platform architecture', () => {
-    const contextPath = resolve(root, 'docs/RECSY_V2_PROJECT_CONTEXT.md');
+  it('documents the Multi-User Platform architecture in docs/context/27-multi-user-platform.md', () => {
+    const contextPath = resolve(root, 'docs/context/27-multi-user-platform.md');
     const content = readFileSync(contextPath, 'utf8');
     expect(content).toContain('## 27. Multi-User Platform');
     expect(content).toContain('Status: Implemented & Verified (WP-00 through WP-21)');
     expect(content).toContain('recsy_app');
     expect(content).toContain('recsy_reserve_query');
-    expect(content).toContain('Multi-user platform transformation complete');
+    const changeLog = readFileSync(
+      resolve(root, 'docs/context/logs/change-log-2026-Q4.md'),
+      'utf8',
+    );
+    expect(changeLog).toContain('Multi-user platform transformation complete');
   });
 });
