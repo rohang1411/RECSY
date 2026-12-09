@@ -139,6 +139,16 @@ All steps run locally with `pnpm eval:gold` and keep private data under `$EVAL_P
 
 The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`, a different family from the Gemini generator. Their pacing is set under the limits measured with `pnpm eval:quota`. None of this has labeled real data yet, so no label quality figure exists.
 
+## Retrieval harness v3 (Plan 35 WP-11)
+
+`pnpm eval:retrieval:v3` scores the real retrievers against the graded qrels of the private dataset `gold-v3` (built by `pnpm eval:gold build`). It needs the eval database from `.env.local` and writes per-unit scores to `$EVAL_PRIVATE_DIR/work/wp11/runs/`. A unit is one (query, phone) pair.
+
+- `pnpm eval:retrieval:v3 run --name=baseline` runs `vector`, `fts`, `hybrid` (production defaults, rerank off) and `hybrid-no-diversity` (MMR lambda 1) on the dev split. Add `--systems=...,hybrid-rerank` to include the LLM reranker (it spends Gemini quota and is not cached). The test split needs `--final`, so it is not used for tuning by accident.
+- Metrics: Recall@5/8/20 (relevant means grade 2 or 3), nDCG@5/8 (gain 2^grade - 1), MRR, `judged@8` (the share of the top 8 that has a label; low means the system returns passages the pool never covered, so its scores are a lower bound), the share of searches that returned anything, and each system's unique relevant finds. Chunks with no label count as not relevant. Intervals are seeded bootstrap intervals over units. <!-- not-a-metric -->
+- Query embeddings are cached in the private store by model, task type and text hash, so a rerun does not call the embedding API.
+- `pnpm eval:retrieval:v3 compare --base=baseline --head=<run>` is the local regression gate: a paired bootstrap of head minus base, and exit code 1 when the whole 95% interval is below zero. Run it before merging a change to retrieval, chat or fixtures. Per decision D7 there is no CI job and no deploy key; the gate runs on the owner's machine. <!-- not-a-metric -->
+- `--record` writes a public run record in `eval-runs/` (aggregates only). A run with failed searches is refused unless `--allow-errors` is given, so failures cannot pass as low scores. Re-ingest changes chunk IDs, so labels are keyed by `sourceId:contentHash` and survive it; chunks whose text changed lose their labels and show up in `judged@8`.
+
 ### Run records
 
 Harnesses write the public summary with `writeRunRecord` (`src/services/eval/run-record.ts`): counts, metric values with a confidence interval (or an explicit `ci95: null` when not computed), hashes, model IDs and call counts. The schema has no free-text fields, so query and answer text cannot reach `eval-runs/`; raw outputs go to the private store. A run record is never overwritten.
