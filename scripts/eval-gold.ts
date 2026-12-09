@@ -17,6 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { ZodType } from 'zod';
 
 import {
   adjudicationReport,
@@ -27,6 +28,7 @@ import {
   type SampledItem,
 } from '@/services/eval/gold/adjudication';
 import { bootstrapKappa, type Pair } from '@/services/eval/gold/agreement';
+import { extractionGoldSchema, recommendationGoldSchema } from '@/services/eval/gold/task-gold';
 import { labelSummary, resolveFinalLabels, toQrelsJsonl } from '@/services/eval/gold/dataset';
 import {
   RequestPacer,
@@ -119,8 +121,42 @@ function judgeClient(name: JudgeName): JudgeClient {
   });
 }
 
+/** Validate a task gold file: every line parses and its ID belongs to a query of the right task. */
+function checkTaskGold(
+  queries: GoldQuery[],
+  name: string,
+  task: GoldQuery['task'],
+  schema: ZodType,
+): string[] {
+  const f = file(name);
+  const want = queries.filter((q) => q.task === task);
+  if (want.length === 0) return [];
+  if (!existsSync(f)) return [`${name}: missing (${want.length} ${task} queries need gold)`];
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const [i, row] of readJsonl<{ id?: string }>(f).entries()) {
+    const r = schema.safeParse(row);
+    if (!r.success)
+      problems.push(`${name} line ${i + 1}: ${r.error.issues[0]?.message ?? 'invalid'}`);
+    else if (!want.some((q) => q.id === row.id))
+      problems.push(`${name} line ${i + 1}: no ${task} query with ID ${row.id}`);
+    else seen.add(row.id!);
+  }
+  for (const q of want) if (!seen.has(q.id)) problems.push(`${name}: no gold for query ${q.id}`);
+  return problems;
+}
+
 function checkAll(queries: GoldQuery[]) {
-  const problems = checkComposition(queries, PLAN_35_TARGETS);
+  const problems = [
+    ...checkComposition(queries, PLAN_35_TARGETS),
+    ...checkTaskGold(queries, 'extraction-gold.jsonl', 'extraction', extractionGoldSchema),
+    ...checkTaskGold(
+      queries,
+      'recommendation-gold.jsonl',
+      'recommendation',
+      recommendationGoldSchema,
+    ),
+  ];
   const leaks = checkLeakage({ queries, repoTexts: scanRepoTexts(repoRoot) });
   return { problems, leaks };
 }
@@ -497,6 +533,9 @@ function cmdBuild() {
     files: [
       { path: 'queries.jsonl', content: queries.map((q) => JSON.stringify(q)).join('\n') + '\n' },
       { path: 'pool.jsonl', content: readFileSync(file('pool.jsonl'), 'utf8') },
+      ...['extraction-gold.jsonl', 'recommendation-gold.jsonl']
+        .filter((n) => existsSync(file(n)))
+        .map((n) => ({ path: n, content: readFileSync(file(n), 'utf8') })),
       { path: 'qrels.jsonl', content: toQrelsJsonl(qrels) },
     ],
     metadata: {
