@@ -161,6 +161,14 @@ The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-55
 - The buffered path (`runPhoneQna`) and the streaming path (`runPhoneQnaStream`) differ. The buffered path removes the citation tags that the lexical entailment gate rejects; the streaming path has already shown the text, so it keeps them and only counts the claims. `src/services/chat/answer-parity.test.ts` pins this. The harness scores the streaming path, so it is the stricter view; `eval-quality.ts`, the Simulation Studio Q&A runner and the MCP server still call the buffered path and look better than what a streaming user sees. The entailment gate itself is a word-overlap heuristic, not a trained entailment model, which is one reason a judge is needed.
 - Not measured: nugget recall and numeric accuracy against catalog specs (they need the nuggets and the unit normalization of Plan 35 WP-23).
 
+## Recommender evaluation (Plan 35 WP-13, extraction part)
+
+`pnpm eval:recommender extract generate --name=<label>` runs the production `extractUserRequirements` over the extraction queries of the gold set (`queries.jsonl` and `extraction-gold.jsonl` from `pnpm eval:gold`). Multi-turn edits replay their earlier turns first and carry the previous state forward, as a session does. It paces Gemini (`--rpm`, default 4), resumes, retries errored cases and stops after 5 errors in a row. The test split needs `--final`.
+
+`pnpm eval:recommender extract report --name=<label> [--record]` is offline. It reports, with Wilson intervals, the accuracy of each slot the gold states (budget, aspects as the top-N set, liked and disliked brands, foldable, weight, must-have terms, whether a clarifying question was right) and the share of messages with every slot right, split into single-turn and multi-turn edits. These are exact-match accuracies per slot, not token-level F1. <!-- not-a-metric -->
+
+Not built yet: hard-constraint satisfaction and wrongly-excluded rate on the ranker, catalog coverage, and the blinded pairwise preference comparison (that needs rater time).
+
 ### Run records
 
 Harnesses write the public summary with `writeRunRecord` (`src/services/eval/run-record.ts`): counts, metric values with a confidence interval (or an explicit `ci95: null` when not computed), hashes, model IDs and call counts. The schema has no free-text fields, so query and answer text cannot reach `eval-runs/`; raw outputs go to the private store. A run record is never overwritten.
