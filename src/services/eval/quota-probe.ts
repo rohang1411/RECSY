@@ -77,11 +77,13 @@ export interface ProbeEvent {
 
 export interface ProbeResult {
   readonly model: string;
-  readonly kind: 'generate' | 'embed';
+  readonly kind: 'generate' | 'embed' | 'chat';
   readonly totalRequests: number;
   readonly totalSuccesses: number;
   readonly otherFailures: readonly number[];
   readonly events: readonly ProbeEvent[];
+  /** Rate-limit response headers from the first successful request (OpenAI-style providers), or empty. */
+  readonly rateLimitHeaders: Readonly<Record<string, string>>;
   readonly stoppedBecause: 'per-day-limit' | 'max-requests' | 'non-quota-error' | 'burst-done';
 }
 
@@ -93,7 +95,9 @@ export interface ProbeDeps {
 
 export interface ProbeOptions {
   readonly model: string;
-  readonly kind: 'generate' | 'embed';
+  readonly kind: 'generate' | 'embed' | 'chat';
+  /** For `chat`: the OpenAI-compatible base URL, for example `https://api.groq.com/openai/v1`. */
+  readonly baseUrl?: string;
   readonly apiKey: string;
   /** Hard cap on requests sent for this key and model. */
   readonly maxRequests: number;
@@ -101,7 +105,68 @@ export interface ProbeOptions {
   readonly untilDaily: boolean;
 }
 
-function request(opts: ProbeOptions) {
+const RATE_LIMIT_HEADER = /^(x-ratelimit-|ratelimit-|retry-after|nvcf-)/i;
+
+/** Keeps only rate-limit related response headers: they carry limits, never keys or user data. */
+export function pickRateLimitHeaders(headers: Headers): Record<string, string> {
+  const out: Record<string, string> = {};
+  headers.forEach((value, name) => {
+    if (RATE_LIMIT_HEADER.test(name)) out[name.toLowerCase()] = value.slice(0, 80);
+  });
+  return out;
+}
+
+/** Reads a 429 from an OpenAI-compatible provider. Only the matched limit text is kept, not the message. */
+export function parseCompatQuotaError(body: unknown, headers: Headers): ParsedQuotaError {
+  const message =
+    isObject(body) && isObject(body.error) && typeof body.error.message === 'string'
+      ? body.error.message
+      : typeof (isObject(body) ? body.detail : undefined) === 'string'
+        ? String((body as Json).detail)
+        : '';
+  const window = /(requests|tokens) per (minute|day|hour|second)(?: \(\w+\))?/i.exec(message);
+  const limit = /Limit (\d+)/.exec(message);
+  const retryHeader = headers.get('retry-after');
+  const retryText = /try again in (?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i.exec(message);
+  const retry = retryHeader
+    ? Math.ceil(Number(retryHeader))
+    : retryText
+      ? Math.ceil(Number(retryText[1] ?? 0) * 60 + Number(retryText[2] ?? 0))
+      : NaN;
+  const lower = (window?.[0] ?? '').toLowerCase();
+  return {
+    violations: [
+      {
+        quotaMetric: null,
+        quotaId: window?.[0] ?? null,
+        quotaValue: limit?.[1] ?? null,
+        model: null,
+      },
+    ],
+    retryDelaySeconds: Number.isFinite(retry) && retry > 0 ? retry : null,
+    perDay: lower.includes('per day'),
+    perMinute: lower.includes('per minute') || lower.includes('per second'),
+  };
+}
+
+function request(opts: ProbeOptions): { url: string; init: RequestInit } {
+  if (opts.kind === 'chat') {
+    if (!opts.baseUrl) throw new Error('A chat probe needs baseUrl');
+    return {
+      url: `${opts.baseUrl.replace(/\/$/, '')}/chat/completions`,
+      init: {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${opts.apiKey}` },
+        body: JSON.stringify({
+          model: opts.model,
+          messages: [{ role: 'user', content: 'Reply with the single word: ok' }],
+          max_tokens: 8,
+          temperature: 0,
+        }),
+        signal: AbortSignal.timeout(60_000),
+      } satisfies RequestInit,
+    };
+  }
   const base = 'https://generativelanguage.googleapis.com/v1beta/models/';
   const body =
     opts.kind === 'embed'
@@ -133,11 +198,13 @@ export async function probeKeyModel(opts: ProbeOptions, deps: ProbeDeps): Promis
   let sinceLast = 0;
   let windowStart = deps.now();
   let stopped: ProbeResult['stoppedBecause'] = 'max-requests';
+  let rateLimitHeaders: Record<string, string> = {};
   while (total < opts.maxRequests) {
     const { url, init } = request(opts);
     const res = await deps.fetch(url, init);
     total += 1;
     if (res.ok) {
+      if (ok === 0) rateLimitHeaders = pickRateLimitHeaders(res.headers);
       ok += 1;
       sinceLast += 1;
       continue;
@@ -147,7 +214,9 @@ export async function probeKeyModel(opts: ProbeOptions, deps: ProbeDeps): Promis
       stopped = 'non-quota-error';
       break;
     }
-    const error = parseQuotaError(await res.json().catch(() => null));
+    const errBody = await res.json().catch(() => null);
+    const error =
+      opts.kind === 'chat' ? parseCompatQuotaError(errBody, res.headers) : parseQuotaError(errBody);
     events.push({ successesBefore: sinceLast, elapsedMs: deps.now() - windowStart, error });
     if (error.perDay && !error.perMinute) {
       stopped = 'per-day-limit';
@@ -168,6 +237,7 @@ export async function probeKeyModel(opts: ProbeOptions, deps: ProbeDeps): Promis
     totalSuccesses: ok,
     otherFailures,
     events,
+    rateLimitHeaders,
     stoppedBecause: stopped,
   };
 }
@@ -177,6 +247,8 @@ export function summarizeProbe(r: ProbeResult): string[] {
   const lines = [
     `${r.kind} ${r.model}: ${r.totalSuccesses} ok of ${r.totalRequests} sent, stopped: ${r.stoppedBecause}`,
   ];
+  const h = Object.entries(r.rateLimitHeaders);
+  if (h.length > 0) lines.push(`  headers: ${h.map(([k, v]) => `${k}=${v}`).join(', ')}`);
   for (const e of r.events)
     for (const v of e.error.violations)
       lines.push(
