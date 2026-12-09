@@ -122,6 +122,7 @@ Private eval data (held-out test split, labels, raw logs, corpus snapshots) does
 - A dataset version is written once with a `MANIFEST.json` (file hashes, dataset hash, model IDs, prompt hashes, seed, split) and cannot be overwritten. Run configs are saved as content-addressed files under `configs/`.
 - `pnpm eval:store verify` re-hashes every version; `pnpm eval:store commit "<message>"` records a snapshot in the store history. Back the folder up yourself.
 - `pnpm eval:store budget` shows the LLM call budget: a nightly pool of about 5,000 judge calls a month and a one-off pool of about 20,000 calls for the WP-10 gold dataset (D6). Callers reserve calls before making them and stop at the cap; an optional daily cap supports free-tier request quotas. The free-tier quota itself is not measured yet.
+- `pnpm eval:quota` measures the free-tier request limits your key pool enforces (WP-10 step 0). It sends tiny fixed prompts, so it spends real free quota: run it once yourself. It prints, per key and model, how many requests succeeded before each 429 and the quota ID, value and retry delay Google reported; with `EVAL_PRIVATE_DIR` set it saves the same to `quota/<date>.json` in the private store. `--until-daily` waits out per-minute limits to find the per-day limit (slow). Tokens per minute is not probed. Set the daily cap of the `CallBudget` pools from what it reports.
 - Code: `src/services/eval/private-store/`. The store never touches a database or an LLM.
 
 ### Run records

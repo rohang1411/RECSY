@@ -56,6 +56,7 @@
     "eval:snapshot": "tsx --import ./scripts/load-env.mjs scripts/eval-snapshot.ts",
     "eval:quality": "tsx --import ./scripts/load-env.mjs scripts/eval-quality.ts",
     "eval:store": "tsx scripts/eval-store.ts",
+    "eval:quota": "tsx --import ./scripts/load-env.mjs scripts/eval-quota-probe.ts",
     "eval:review": "tsx scripts/eval-review.ts",
     "eval:review:import": "tsx scripts/eval-review-import.ts",
     "eval:http": "tsx --import ./scripts/load-env.mjs scripts/eval-http.ts",
