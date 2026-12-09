@@ -45,9 +45,14 @@ async function probeCompat(provider: keyof typeof COMPAT) {
   const maxRequests = Number(arg('max-requests') ?? 40);
   const results: { key: string; result: ProbeResult }[] = [];
   for (const fragment of fragments) {
-    const matches = ids.filter((id) => id.toLowerCase().includes(fragment.toLowerCase()));
+    const squash = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const matches = ids.filter((id) => squash(id).includes(squash(fragment)));
     if (matches.length === 0) {
-      process.stdout.write(`${provider}: no listed model matches "${fragment}"\n`);
+      const word = fragment.split(/[^a-zA-Z0-9]/)[0]!.toLowerCase();
+      const near = ids.filter((id) => id.toLowerCase().includes(word)).slice(0, 15);
+      process.stdout.write(
+        `${provider}: no listed model matches "${fragment}". Listed models containing "${word}": ${near.join(', ') || 'none'}\n`,
+      );
       continue;
     }
     const model = matches[0]!;
