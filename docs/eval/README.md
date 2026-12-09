@@ -123,3 +123,7 @@ Private eval data (held-out test split, labels, raw logs, corpus snapshots) does
 - `pnpm eval:store verify` re-hashes every version; `pnpm eval:store commit "<message>"` records a snapshot in the store history. Back the folder up yourself.
 - `pnpm eval:store budget` shows the LLM call budget: a nightly pool of about 5,000 judge calls a month and a one-off pool of about 20,000 calls for the WP-10 gold dataset (D6). Callers reserve calls before making them and stop at the cap; an optional daily cap supports free-tier request quotas. The free-tier quota itself is not measured yet.
 - Code: `src/services/eval/private-store/`. The store never touches a database or an LLM.
+
+### Run records
+
+Harnesses write the public summary with `writeRunRecord` (`src/services/eval/run-record.ts`): counts, metric values with a confidence interval (or an explicit `ci95: null` when not computed), hashes, model IDs and call counts. The schema has no free-text fields, so query and answer text cannot reach `eval-runs/`; raw outputs go to the private store. A run record is never overwritten.
