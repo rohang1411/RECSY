@@ -2,7 +2,7 @@
 /**
  * Answer-quality harness on the production streaming path (Plan 35 WP-12).
  *
- * Contents: `generate` and `report`. Run `pnpm eval:answers` with no arguments for usage.
+ * Contents: `generate`, `judge`, `report` and `validate build|report`. Run `pnpm eval:answers` with no arguments for usage.
  *
  * Notes: `generate` calls `runPhoneQnaStream` (the entry point `/api/ask` uses) for each single-phone QA query of the
  * gold set, with the chat cache switched off so every answer is fresh, and stores what the user was shown plus the
@@ -10,8 +10,12 @@
  * Gemini calls (`--rpm`, default 4, under the measured free-tier limit of 5 per minute per model), resumes where it
  * stopped, retries answers that errored, and stops after 5 errors in a row (usually quota). `report` is offline and
  * free: it computes the deterministic measures (abstention precision and recall, false-abstain rate, phantom
- * citations, numeric support, citation coverage, time to first token) and, with `--record`, writes the public run
- * record. Citation support by a judge is a separate step and is not measured here. Multi-phone queries are skipped
+ * citations, numeric support, citation coverage, time to first token). `judge --judge=groq|nim` checks each answer
+ * sentence against its cited passages (one call per answer, through the `nightly` call budget, cached by answer
+ * and prompt, resumable); `report` then adds unsupported-sentence rate, citation precision and recall per judge.
+ * `validate build` writes a blind page for the owner to grade about 100 cited sentences, and `validate report`
+ * gives each judge's kappa against those grades: a judge below 0.6 is not trusted and `--record` leaves its numbers
+ * out. `report --record` writes the public run record. Multi-phone queries are skipped
  * because the production path answers about one phone. The test split needs `--final`. A script, not `src/`, so it
  * reads `process.env` directly. Needs the eval database and a Gemini key from `.env.local`.
  *
@@ -21,13 +25,32 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { JUDGES, judgeClient, type JudgeName } from './lib/judges';
 import {
   analyzeAnswer,
+  declined as declinedAnswer,
   summarizeAnswers,
   type Proportion,
 } from '@/services/eval/answers/answer-metrics';
 import { collectAnswer, type AnswerRecord } from '@/services/eval/answers/collect';
+import {
+  answerKey,
+  answerPromptHash,
+  judgeAnswers,
+  prepareAnswer,
+  readAnswerLedger,
+} from '@/services/eval/answers/answer-judge';
+import {
+  buildSupportReviewHtml,
+  judgeAgreement,
+  sampleForValidation,
+  supportCounts,
+  supportSummary,
+  validationReport,
+  type Ratio,
+} from '@/services/eval/answers/support-metrics';
 import { RequestPacer } from '@/services/eval/gold/judge';
+import { CallBudget, ledgerPath } from '@/services/eval/private-store/call-budget';
 import { goldQuerySchema } from '@/services/eval/gold/query-set';
 import { resolveStoreDir, sha256 } from '@/services/eval/private-store/store';
 import { writeRunRecord } from '@/services/eval/run-record';
@@ -160,6 +183,121 @@ async function cmdGenerate() {
   out(`Generated ${n} answers into ${file}`);
 }
 
+function latestAnswers(name: string, split: string): AnswerRecord[] {
+  const queries = new Map(loadQueries(split).map((q) => [q.id, q]));
+  const latest = new Map<string, AnswerRecord>();
+  for (const r of jsonl<AnswerRecord>(path.join(runDir(name), 'answers.jsonl')))
+    latest.set(r.queryId, r);
+  return [...latest.values()].filter((r) => queries.has(r.queryId) && r.error === null);
+}
+
+const judgeLedger = (name: string, judge: string) =>
+  path.join(runDir(name), `judge-${judge}.jsonl`);
+
+function judgeNames(): JudgeName[] {
+  const j = opt('judge');
+  if (j !== 'groq' && j !== 'nim') throw new Error('Pass --judge=groq or --judge=nim');
+  return [j];
+}
+
+async function cmdJudge() {
+  const name = nameArg();
+  const split = splitArg();
+  const [judgeName] = judgeNames();
+  const cfg = JUDGES[judgeName!];
+  const answers = latestAnswers(name, split).filter((a) => !declinedAnswer(a));
+  const limit = Number(opt('max-calls') ?? Infinity);
+  out(`${answers.length} answers to judge with ${judgeName} (${cfg.model})`);
+  const r = await judgeAnswers({
+    judge: judgeClient(judgeName!),
+    budget: new CallBudget(ledgerPath(store())),
+    pool: opt('pool') ?? 'nightly',
+    ledgerFile: judgeLedger(name, judgeName!),
+    answers: answers.slice(0, limit),
+    pacer: new RequestPacer(
+      cfg.rpm,
+      cfg.tpm,
+      Date.now,
+      (ms) => new Promise((res) => setTimeout(res, ms)),
+    ),
+  });
+  out(
+    `Judged ${r.judged}, cached ${r.cached}, failed ${r.failed}, calls used ${r.callsUsed}. Stopped: ${r.stoppedBecause}.`,
+  );
+  if (r.stoppedBecause !== 'done') out('Run the same command again to resume.');
+}
+
+const fmtR = (r: Ratio) =>
+  r.value === null
+    ? 'n/a (no claims)'
+    : `${r.value.toFixed(3)}  [${r.ci95![0].toFixed(3)}, ${r.ci95![1].toFixed(3)}]  ${r.num}/${r.den}`;
+
+function validationFiles(name: string) {
+  const d = runDir(name);
+  return {
+    sample: path.join(d, 'validation-sample.json'),
+    html: path.join(d, 'validation.html'),
+    grades: path.join(d, 'support-grades.json'),
+  };
+}
+
+/** Judges whose kappa against the owner's grades reached 0.6; none until `validate report` has grades to use. */
+function trustedJudges(
+  name: string,
+  ledgers: Record<string, ReturnType<typeof readAnswerLedger>>,
+): string[] {
+  const f = validationFiles(name);
+  if (!existsSync(f.grades)) return [];
+  const human = JSON.parse(readFileSync(f.grades, 'utf8')) as Record<string, number>;
+  return Object.entries(ledgers)
+    .filter(([, rows]) => {
+      const judged = new Map<string, number>();
+      for (const rec of rows)
+        rec.sentences.forEach((s, i) => judged.set(`${rec.key}#${i}`, s.cited));
+      return validationReport(human, judged).accepted;
+    })
+    .map(([j]) => j);
+}
+
+function cmdValidate() {
+  const name = nameArg();
+  const split = splitArg();
+  const sub = args.filter((a) => !a.startsWith('--'))[1];
+  const f = validationFiles(name);
+  if (sub === 'build') {
+    const hash = answerPromptHash();
+    const answers = latestAnswers(name, split)
+      .filter((a) => !declinedAnswer(a))
+      .map((a) => ({ key: answerKey(a, hash), prepared: prepareAnswer(a) }));
+    const items = sampleForValidation(answers, Number(opt('n') ?? 100));
+    mkdirSync(runDir(name), { recursive: true });
+    writeFileSync(f.sample, JSON.stringify(items.map((i) => i.id)));
+    writeFileSync(f.html, buildSupportReviewHtml(items));
+    out(
+      `Wrote ${items.length} sentences to review: ${f.html}\nOpen it in a browser, grade them, download the JSON and save it as ${f.grades}`,
+    );
+    return;
+  }
+  if (sub === 'report') {
+    if (!existsSync(f.grades)) throw new Error(`Save the downloaded grades as ${f.grades}`);
+    const human = JSON.parse(readFileSync(f.grades, 'utf8')) as Record<string, number>;
+    for (const judge of ['groq', 'nim'] as const) {
+      const ledger = readAnswerLedger(judgeLedger(name, judge));
+      const judged = new Map<string, number>();
+      for (const rec of ledger)
+        rec.sentences.forEach((s, i) => judged.set(`${rec.key}#${i}`, s.cited));
+      const r = validationReport(human, judged);
+      out(
+        r.n === 0
+          ? `${judge}: no graded sentence has a judge result yet`
+          : `${judge}: n=${r.n}, weighted kappa ${r.kappa ? `${r.kappa.value.toFixed(3)} [${r.kappa.ci95[0].toFixed(3)}, ${r.kappa.ci95[1].toFixed(3)}]` : 'undefined'}, exact agreement ${r.exactAgreement!.toFixed(3)}, ${r.accepted ? 'ACCEPTED (0.6 or higher)' : 'NOT accepted'}`,
+      );
+    }
+    return;
+  }
+  throw new Error('Use: validate build | validate report');
+}
+
 const fmtP = (p: Proportion) =>
   p.value === null
     ? 'n/a (no cases)'
@@ -197,6 +335,40 @@ function cmdReport() {
       `first delta p50 ${Math.round(summary.firstDeltaMs.p50)} ms, p95 ${Math.round(summary.firstDeltaMs.p95)} ms (n=${summary.firstDeltaMs.n})`,
     );
 
+  // Judge-based support, per judge, over the answers as they are now (cache keys match the stored text).
+  const hash = answerPromptHash();
+  const currentKeys = new Set(
+    records.filter((r) => !declinedAnswer(r)).map((r) => answerKey(r, hash)),
+  );
+  const ledgers: Record<string, ReturnType<typeof readAnswerLedger>> = {};
+  const supports: Record<string, ReturnType<typeof supportSummary>> = {};
+  for (const judge of ['groq', 'nim'] as const) {
+    const rows = readAnswerLedger(judgeLedger(name, judge)).filter(
+      (r) => r.promptHash === hash && currentKeys.has(r.key),
+    );
+    ledgers[judge] = rows;
+    if (rows.length === 0) continue;
+    const sup = supportSummary(rows.map(supportCounts));
+    supports[judge] = sup;
+    out(
+      `\njudge ${judge} (${rows[0]!.model}): ${rows.length} of ${currentKeys.size} answers judged, ${sup.claims} claim sentences`,
+    );
+    out(`  unsupported sentences  ${fmtR(sup.unsupportedSentenceRate)}`);
+    out(`  citation precision     ${fmtR(sup.citationPrecision)}`);
+    out(`  citation recall        ${fmtR(sup.citationRecall)}`);
+  }
+  if (ledgers.groq!.length > 0 && ledgers.nim!.length > 0) {
+    const ag = judgeAgreement(ledgers.groq!, ledgers.nim!);
+    out(
+      `\njudges agree on cited support: ${ag.n} sentences, weighted kappa ${ag.kappa === null ? 'undefined' : ag.kappa.toFixed(3)}, claim flag agreement ${ag.claimAgreement === null ? 'n/a' : ag.claimAgreement.toFixed(3)}`,
+    );
+  }
+  const trusted = trustedJudges(name, ledgers);
+  if (Object.keys(supports).length > 0)
+    out(
+      `\nValidated against the owner's grades (kappa 0.6 or higher): ${trusted.length > 0 ? trusted.join(', ') : 'none yet. Treat the judge numbers as unvalidated.'}`,
+    );
+
   if (flag('record')) {
     const metrics: Record<string, { value: number; ci95: [number, number] | null }> = {};
     const add = (k: string, p: Proportion) => {
@@ -218,6 +390,16 @@ function cmdReport() {
       metrics['first-delta-p50-ms'] = { value: summary.firstDeltaMs.p50, ci95: null };
       metrics['first-delta-p95-ms'] = { value: summary.firstDeltaMs.p95, ci95: null };
     }
+    for (const judge of trusted) {
+      const sup = supports[judge];
+      if (!sup) continue;
+      for (const [k, r] of [
+        ['unsupported-sentence-rate', sup.unsupportedSentenceRate],
+        ['citation-precision', sup.citationPrecision],
+        ['citation-recall', sup.citationRecall],
+      ] as const)
+        if (r.value !== null && r.ci95) metrics[`${judge}-${k}`] = { value: r.value, ci95: r.ci95 };
+    }
     const models = [...new Set(records.map((r) => r.model).filter((m): m is string => !!m))];
     const rec = writeRunRecord(path.join(repoRoot, 'eval-runs'), {
       kind: 'answers-v1',
@@ -237,10 +419,14 @@ async function main() {
   const [cmd] = args.filter((a) => !a.startsWith('--'));
   if (cmd === 'generate') return cmdGenerate();
   if (cmd === 'report') return cmdReport();
+  if (cmd === 'judge') return cmdJudge();
+  if (cmd === 'validate') return cmdValidate();
   out(
     [
       'Usage:',
       '  pnpm eval:answers generate --name=<label> [--split=dev|test --final] [--limit=N] [--rpm=4]',
+      '  pnpm eval:answers judge --name=<label> --judge=groq|nim [--max-calls=N]',
+      '  pnpm eval:answers validate build|report --name=<label> [--n=100]',
       '  pnpm eval:answers report --name=<label> [--split=dev|test --final] [--record]',
     ].join('\n'),
   );
