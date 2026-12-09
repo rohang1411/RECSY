@@ -32,7 +32,6 @@ import { extractionGoldSchema, recommendationGoldSchema } from '@/services/eval/
 import { labelSummary, resolveFinalLabels, toQrelsJsonl } from '@/services/eval/gold/dataset';
 import {
   RequestPacer,
-  createOpenAiCompatClient,
   labelBatches,
   promptHash,
   readLedger,
@@ -41,6 +40,7 @@ import {
   type Batch,
   type JudgeClient,
 } from '@/services/eval/gold/judge';
+import { JUDGES, judgeClient, type JudgeName } from './lib/judges';
 import { checkLeakage, scanRepoTexts } from '@/services/eval/gold/leakage';
 import {
   buildPool,
@@ -87,39 +87,6 @@ function writeText(f: string, text: string, overwrite = true) {
 const readQueries = (): GoldQuery[] =>
   readJsonl<unknown>(file('queries.jsonl')).map((q) => goldQuerySchema.parse(q));
 const readPool = (): PoolEntry[] => readJsonl<PoolEntry>(file('pool.jsonl'));
-
-const JUDGES = {
-  groq: {
-    baseUrl: 'https://api.groq.com/openai/v1',
-    envKey: 'GROQ_API_KEY',
-    model: 'openai/gpt-oss-120b',
-    rpm: 25,
-    tpm: 6500,
-    reasoningEffort: 'low' as const,
-  },
-  nim: {
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    envKey: 'NVIDIA_NIM_API_KEY',
-    model: 'nvidia/nemotron-3-ultra-550b-a55b',
-    rpm: 30,
-    tpm: 1_000_000,
-    reasoningEffort: undefined,
-  },
-};
-type JudgeName = keyof typeof JUDGES;
-
-function judgeClient(name: JudgeName): JudgeClient {
-  const j = JUDGES[name];
-  const apiKey = process.env[j.envKey]?.trim();
-  if (!apiKey) throw new Error(`${j.envKey} is not set in .env.local`);
-  return createOpenAiCompatClient({
-    name,
-    baseUrl: j.baseUrl,
-    apiKey,
-    model: j.model,
-    reasoningEffort: j.reasoningEffort,
-  });
-}
 
 /** Validate a task gold file: every line parses and its ID belongs to a query of the right task. */
 function checkTaskGold(
