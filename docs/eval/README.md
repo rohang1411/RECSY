@@ -125,6 +125,18 @@ Private eval data (held-out test split, labels, raw logs, corpus snapshots) does
 - `pnpm eval:quota` measures the free-tier request limits your key pool enforces (WP-10 step 0). It sends tiny fixed prompts, so it spends real free quota: run it once yourself. It prints, per key and model, how many requests succeeded before each 429 and the quota ID, value and retry delay Google reported; with `EVAL_PRIVATE_DIR` set it saves the same to `quota/<date>.json` in the private store. `--until-daily` waits out per-minute limits to find the per-day limit (slow). Tokens per minute is not probed. Set the daily cap of the `CallBudget` pools from what it reports. For the judge providers use `--provider=nim --models=deepseek-v4.1-flash,nemotron-3-ultra` or `--provider=groq --models=<name fragment>`; these read `NVIDIA_NIM_API_KEY` and `GROQ_API_KEY`, match the fragments against the provider's model list, and also print the rate-limit headers the provider returns.
 - Code: `src/services/eval/private-store/`. The store never touches a database or an LLM.
 
+## Gold dataset v3 workflow (Plan 35 WP-10)
+
+All steps run locally with `pnpm eval:gold` and keep private data under `$EVAL_PRIVATE_DIR/work/wp10/`. Nothing from the labels, queries or passages is written into this repository; only `eval-runs/` records (counts and metrics) are.
+
+1. Put authored queries in `work/wp10/queries.jsonl` (schema and scrubber rules: `src/services/eval/gold/query-set.ts`). `pnpm eval:gold queries check` validates the schema, the Plan 35 composition and the leakage rule; `pnpm eval:gold leakage` runs the leakage rule alone.
+2. `pnpm eval:gold pool` pools candidates for each QA query and phone: vector, FTS and hybrid top 20 (add `--with-rerank` to include the LLM reranker, which spends Gemini quota), plus 5 random chunks of the same phone. It needs the eval database from `.env.local` and resumes where it stopped.
+3. `pnpm eval:gold label --judge=groq` and `--judge=nim` grade the pool 0 to 3 in listwise batches through the `wp10-oneoff` call budget. A daily limit, the budget cap or repeated 429s stop the run; run the same command again to resume. `--daily-cap` and `--max-calls` limit one sitting.
+4. `pnpm eval:gold review build` selects the owner's adjudication sample (decision D4: a fraction of the items; at least half drawn at random, the rest where the two judges disagree) and writes a blind local page, `review/review.html`. Grade it in a browser and download `human-grades.json`. `pnpm eval:gold review report --grades=<file>` prints the weighted kappa on the random part (accept at 0.6 or higher), per-judge kappa, position bias and length bias; add `--record` to write the run record. `review second` and `review report-second` do the same for a second human on a subset, giving the human-human ceiling.
+5. `pnpm eval:gold build --version=3.0.0` checks the query set again and writes the immutable dataset version `gold-v3` (queries, pool, qrels with the source of each grade) into the store.
+
+The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`, a different family from the Gemini generator. Their pacing is set under the limits measured with `pnpm eval:quota`. None of this has labeled real data yet, so no label quality figure exists.
+
 ### Run records
 
 Harnesses write the public summary with `writeRunRecord` (`src/services/eval/run-record.ts`): counts, metric values with a confidence interval (or an explicit `ci95: null` when not computed), hashes, model IDs and call counts. The schema has no free-text fields, so query and answer text cannot reach `eval-runs/`; raw outputs go to the private store. A run record is never overwritten.

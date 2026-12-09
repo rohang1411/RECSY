@@ -1,0 +1,579 @@
+#!/usr/bin/env tsx
+/**
+ * Gold dataset v3 CLI (Plan 35 WP-10).
+ *
+ * Contents: `status`, `queries check`, `leakage`, `pool`, `label`, `review build|report|second|report-second` and
+ * `build`. Run `pnpm eval:gold` with no arguments for usage.
+ *
+ * Notes: everything private (queries, pooled passages, labels, human grades) lives under
+ * `$EVAL_PRIVATE_DIR/work/wp10/` and is finalised into the store as dataset `gold-v3`; nothing is written into this
+ * repository except `eval-runs/` records, which hold counts and metrics only. `pool` needs the eval database
+ * (`.env.local`); `label` needs `GROQ_API_KEY` and/or `NVIDIA_NIM_API_KEY` and spends the `wp10-oneoff` call
+ * budget (D6). Judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`; pacing is set
+ * below the limits measured with `pnpm eval:quota`. A script, not `src/`, so it reads `process.env` directly.
+ *
+ * Used by: `pnpm eval:gold`.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import {
+  adjudicationReport,
+  buildBlindReviewHtml,
+  parseHumanLabels,
+  selectAdjudicationSample,
+  type JudgedItem,
+  type SampledItem,
+} from '@/services/eval/gold/adjudication';
+import { bootstrapKappa, type Pair } from '@/services/eval/gold/agreement';
+import { labelSummary, resolveFinalLabels, toQrelsJsonl } from '@/services/eval/gold/dataset';
+import {
+  RequestPacer,
+  createOpenAiCompatClient,
+  labelBatches,
+  promptHash,
+  readLedger,
+  positionBias,
+  lengthBias,
+  type Batch,
+  type JudgeClient,
+} from '@/services/eval/gold/judge';
+import { checkLeakage, scanRepoTexts } from '@/services/eval/gold/leakage';
+import {
+  buildPool,
+  poolStats,
+  type PoolChunk,
+  type PoolEntry,
+  type PoolSystem,
+  type RandomChunkSampler,
+} from '@/services/eval/gold/pooling';
+import {
+  PLAN_35_TARGETS,
+  checkComposition,
+  goldQuerySchema,
+  type GoldQuery,
+} from '@/services/eval/gold/query-set';
+import { CallBudget, DEFAULT_POOLS, ledgerPath } from '@/services/eval/private-store/call-budget';
+import { resolveStoreDir, sha256, writeDatasetVersion } from '@/services/eval/private-store/store';
+import { writeRunRecord, wilsonInterval } from '@/services/eval/run-record';
+
+const repoRoot = path.resolve(__dirname, '..');
+const store = () => resolveStoreDir(process.env.EVAL_PRIVATE_DIR ?? '', repoRoot);
+const work = () => path.join(store(), 'work', 'wp10');
+const file = (name: string) => path.join(work(), name);
+
+const args = process.argv.slice(2);
+const flag = (n: string) => args.includes(`--${n}`);
+const opt = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
+const num = (n: string, d: number) => (opt(n) === undefined ? d : Number(opt(n)));
+const out = (s: string) => process.stdout.write(`${s}\n`);
+
+function readJsonl<T>(f: string): T[] {
+  if (!existsSync(f)) return [];
+  return readFileSync(f, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as T);
+}
+function writeText(f: string, text: string, overwrite = true) {
+  mkdirSync(path.dirname(f), { recursive: true });
+  if (!overwrite && existsSync(f))
+    throw new Error(`${path.basename(f)} already exists; pass --force to replace it`);
+  writeFileSync(f, text);
+}
+const readQueries = (): GoldQuery[] =>
+  readJsonl<unknown>(file('queries.jsonl')).map((q) => goldQuerySchema.parse(q));
+const readPool = (): PoolEntry[] => readJsonl<PoolEntry>(file('pool.jsonl'));
+
+const JUDGES = {
+  groq: {
+    baseUrl: 'https://api.groq.com/openai/v1',
+    envKey: 'GROQ_API_KEY',
+    model: 'openai/gpt-oss-120b',
+    rpm: 25,
+    tpm: 6500,
+    reasoningEffort: 'low' as const,
+  },
+  nim: {
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    envKey: 'NVIDIA_NIM_API_KEY',
+    model: 'nvidia/nemotron-3-ultra-550b-a55b',
+    rpm: 30,
+    tpm: 1_000_000,
+    reasoningEffort: undefined,
+  },
+};
+type JudgeName = keyof typeof JUDGES;
+
+function judgeClient(name: JudgeName): JudgeClient {
+  const j = JUDGES[name];
+  const apiKey = process.env[j.envKey]?.trim();
+  if (!apiKey) throw new Error(`${j.envKey} is not set in .env.local`);
+  return createOpenAiCompatClient({
+    name,
+    baseUrl: j.baseUrl,
+    apiKey,
+    model: j.model,
+    reasoningEffort: j.reasoningEffort,
+  });
+}
+
+function checkAll(queries: GoldQuery[]) {
+  const problems = checkComposition(queries, PLAN_35_TARGETS);
+  const leaks = checkLeakage({ queries, repoTexts: scanRepoTexts(repoRoot) });
+  return { problems, leaks };
+}
+
+async function cmdPool() {
+  const queries = readQueries().filter((q) => q.task === 'qa' && q.phones.length > 0);
+  const limit = num('limit', queries.length);
+  const [{ getPostgres }, { getLlm }, { logger }, retrieval, { env }] = await Promise.all([
+    import('@/services/db/client'),
+    import('@/services/llm'),
+    import('@/services/logger'),
+    import('@/services/retrieval'),
+    import('@/env'),
+  ]);
+  const sql = getPostgres();
+  const llm = getLlm();
+  const log = logger.child({ component: 'eval-gold-pool' });
+  const vector = new retrieval.VectorSearch({ sql, log }, { withEmbeddings: false });
+  const fts = new retrieval.FtsSearch({ sql, log });
+  const hybrid = new retrieval.HybridRetriever({
+    vector,
+    fts,
+    llm,
+    log,
+    sql,
+    embeddingModel: env.LLM_EMBEDDING_MODEL,
+  });
+  const toPool = (
+    cs: readonly {
+      chunkId: string;
+      sourceId: string;
+      text: string;
+      metadata?: Readonly<Record<string, unknown>>;
+    }[],
+  ): PoolChunk[] => cs.map((c) => ({ chunkId: c.chunkId, sourceId: c.sourceId, text: c.text }));
+  const hashes = new Map<string, string | null>();
+  const withHashes = async (cs: PoolChunk[]): Promise<PoolChunk[]> => {
+    const need = cs.filter((c) => !hashes.has(c.chunkId)).map((c) => c.chunkId);
+    if (need.length > 0) {
+      const rows = await sql<
+        { id: string; content_hash: string | null }[]
+      >`select id, content_hash from chunks where id in ${sql(need)}`;
+      for (const r of rows) hashes.set(r.id, r.content_hash);
+    }
+    return cs.map((c) => ({ ...c, contentHash: hashes.get(c.chunkId) ?? null }));
+  };
+  const systems: PoolSystem[] = [
+    {
+      name: 'vector',
+      search: async (q, p, k) => {
+        const e = await llm.embed(
+          [q],
+          env.LLM_EMBEDDING_MODEL,
+          { area: 'Eval', feature: 'Gold pooling', source: 'eval-gold' },
+          { taskType: 'RETRIEVAL_QUERY' },
+        );
+        return withHashes(
+          toPool(await vector.search({ phoneId: p, query: q, k, queryEmbedding: e.embeddings[0] })),
+        );
+      },
+    },
+    {
+      name: 'fts',
+      search: async (q, p, k) => withHashes(toPool(await fts.search({ phoneId: p, query: q, k }))),
+    },
+    {
+      name: 'hybrid',
+      search: async (q, p, k) =>
+        withHashes(
+          toPool(
+            (
+              await hybrid.search({
+                phoneId: p,
+                query: q,
+                options: { targetResults: k, rerank: 'off' },
+              })
+            ).chunks,
+          ),
+        ),
+    },
+  ];
+  if (flag('with-rerank'))
+    systems.push({
+      name: 'hybrid-rerank',
+      search: async (q, p, k) =>
+        withHashes(
+          toPool(
+            (
+              await hybrid.search({
+                phoneId: p,
+                query: q,
+                options: { targetResults: k, rerank: 'llm' },
+              })
+            ).chunks,
+          ),
+        ),
+    });
+  const sampler: RandomChunkSampler = {
+    async sample(phoneId, n, exclude) {
+      const rows = await sql<
+        { id: string; source_id: string; text: string; content_hash: string | null }[]
+      >`
+        select id, source_id, text, content_hash from chunks where phone_id = ${phoneId} and status = 'active' order by random() limit ${n * 4}`;
+      const { chunkKey } = await import('@/services/eval/gold/pooling');
+      return rows
+        .map((r) => ({
+          chunkId: r.id,
+          sourceId: r.source_id,
+          text: r.text,
+          contentHash: r.content_hash,
+        }))
+        .filter((c) => !exclude.has(chunkKey(c)))
+        .slice(0, n);
+    },
+  };
+  const existing = new Set(readPool().map((e) => `${e.queryId}|${e.phoneSlug}`));
+  const lines: string[] = [];
+  let done = 0;
+  for (const q of queries.slice(0, limit)) {
+    for (const slug of q.phones) {
+      if (existing.has(`${q.id}|${slug}`)) continue;
+      const [phone] = await sql<{ id: string }[]>`select id from phones where slug = ${slug}`;
+      if (!phone) {
+        out(`skip ${q.id}: phone "${slug}" not in the database`);
+        continue;
+      }
+      const pool = await buildPool({
+        queryId: q.id,
+        query: q.text,
+        phoneId: phone.id,
+        phoneSlug: slug,
+        systems,
+        sampler,
+        topK: num('top-k', 20),
+        randomExtra: num('random', 5),
+      });
+      for (const e of pool) lines.push(JSON.stringify(e));
+      done += 1;
+    }
+  }
+  if (lines.length > 0)
+    writeFileSync(
+      file('pool.jsonl'),
+      (existsSync(file('pool.jsonl')) ? readFileSync(file('pool.jsonl'), 'utf8') : '') +
+        lines.join('\n') +
+        '\n',
+    );
+  const all = readPool();
+  out(`Pooled ${done} query-phone pairs. Pool now has ${JSON.stringify(poolStats(all))}`);
+  await sql.end({ timeout: 5 });
+}
+
+async function cmdLabel() {
+  const name = opt('judge') as JudgeName | undefined;
+  if (!name || !(name in JUDGES)) throw new Error('Pass --judge=groq or --judge=nim');
+  const queries = new Map(readQueries().map((q) => [q.id, q]));
+  const pool = readPool();
+  const size = num('batch', name === 'groq' ? 6 : 10);
+  const groups = new Map<string, PoolEntry[]>();
+  for (const e of pool)
+    groups.set(`${e.queryId}|${e.phoneSlug}`, [
+      ...(groups.get(`${e.queryId}|${e.phoneSlug}`) ?? []),
+      e,
+    ]);
+  const batches: Batch[] = [];
+  for (const [, entries] of groups) {
+    const q = queries.get(entries[0]!.queryId);
+    if (!q) continue;
+    for (let i = 0; i < entries.length; i += size)
+      batches.push({
+        queryId: q.id,
+        query: q.text,
+        passages: entries.slice(i, i + size).map((e) => ({ key: e.key, text: e.text })),
+      });
+  }
+  const pools = {
+    ...DEFAULT_POOLS,
+    'wp10-oneoff': {
+      ...DEFAULT_POOLS['wp10-oneoff']!,
+      ...(opt('daily-cap') ? { dailyCap: Number(opt('daily-cap')) } : {}),
+    },
+  };
+  const budget = new CallBudget(ledgerPath(store()), pools);
+  const j = JUDGES[name];
+  out(`${name}: ${batches.length} batches, budget remaining ${budget.remaining('wp10-oneoff')}`);
+  let t = Date.now();
+  const r = await labelBatches({
+    judge: judgeClient(name),
+    budget,
+    pool: 'wp10-oneoff',
+    ledgerFile: file(`labels-${name}.jsonl`),
+    batches: opt('max-calls') ? batches.slice(0, Number(opt('max-calls'))) : batches,
+    pacer: new RequestPacer(
+      j.rpm,
+      j.tpm,
+      Date.now,
+      (ms) => new Promise((res) => setTimeout(res, ms)),
+    ),
+  });
+  t = Date.now() - t;
+  out(
+    `Stopped: ${r.stoppedBecause}. Done ${r.batchesDone}, skipped ${r.batchesSkipped}, failed ${r.batchesFailed}, calls ${r.callsUsed}, ${Math.round(t / 1000)} s. Rerun the same command to resume.`,
+  );
+}
+
+function judged(): { items: JudgedItem[]; judges: string[] } {
+  const pool = new Map(readPool().map((e) => [`${e.queryId}|${e.key}`, e]));
+  const queries = new Map(readQueries().map((q) => [q.id, q]));
+  const grades = new Map<string, Record<string, number>>();
+  const judges: string[] = [];
+  for (const name of Object.keys(JUDGES)) {
+    const recs = readLedger(file(`labels-${name}.jsonl`));
+    if (recs.length > 0) judges.push(name);
+    for (const rec of recs)
+      rec.order.forEach((k, i) =>
+        grades.set(`${rec.queryId}|${k}`, {
+          ...(grades.get(`${rec.queryId}|${k}`) ?? {}),
+          [name]: rec.grades[i]!,
+        }),
+      );
+  }
+  const items: JudgedItem[] = [];
+  for (const [id, llm] of grades) {
+    const p = pool.get(id);
+    const q = p && queries.get(p.queryId);
+    if (p && q && Object.keys(llm).length === judges.length)
+      items.push({ key: id, query: q.text, passage: p.text, llm });
+  }
+  return { items, judges };
+}
+
+function cmdReviewBuild() {
+  const { items } = judged();
+  if (items.length === 0)
+    throw new Error('No items judged by every judge yet. Run `label` for both judges first.');
+  const sample = selectAdjudicationSample(items, {
+    fraction: num('fraction', 0.22),
+    seed: num('seed', 1),
+  });
+  writeText(file('review/sample.json'), JSON.stringify(sample, null, 2) + '\n', flag('force'));
+  writeText(
+    file('review/review.html'),
+    buildBlindReviewHtml(sample, num('seed', 1)),
+    flag('force'),
+  );
+  out(
+    `Sample of ${sample.length} of ${items.length} items (${sample.filter((s) => s.stratum === 'random').length} random). Open ${file('review/review.html')}, grade, then download human-grades.json.`,
+  );
+}
+
+function cmdReviewReport() {
+  const gradesFile = opt('grades');
+  if (!gradesFile) throw new Error('Pass --grades=<path to human-grades.json>');
+  const sample = JSON.parse(readFileSync(file('review/sample.json'), 'utf8')) as SampledItem[];
+  const human = parseHumanLabels(JSON.parse(readFileSync(gradesFile, 'utf8')), sample);
+  writeText(file('review/human.json'), JSON.stringify(human.labels, null, 2) + '\n');
+  const r = adjudicationReport(sample, human.labels, { seed: 1 });
+  out(
+    `Graded ${Object.keys(human.labels).length} of ${sample.length} (${human.missingKeys.length} missing, ${human.unknownKeys.length} unknown).`,
+  );
+  out(
+    `Random stratum n=${r.nRandom}. Weighted kappa: ${r.kappa ? `${r.kappa.value.toFixed(3)} (95% ${r.kappa.ci95[0].toFixed(3)} to ${r.kappa.ci95[1].toFixed(3)})` : 'not defined'}. Accepted (>= 0.6): ${r.accepted}.`,
+  );
+  out(
+    `Exact agreement ${r.exactAgreementRandom ?? 'n/a'}; per judge kappa ${JSON.stringify(r.perJudge)}; big misses ${r.bigMissShare ?? 'n/a'}`,
+  );
+  const recs = Object.keys(JUDGES).flatMap((n) => readLedger(file(`labels-${n}.jsonl`)));
+  const pb = positionBias(recs);
+  out(
+    `Position bias (first third vs last third mean grade): ${pb ? `${pb.first.toFixed(2)} vs ${pb.last.toFixed(2)} over ${pb.n} grades` : 'n/a'}`,
+  );
+  const passageLen = new Map(readPool().map((e) => [`${e.queryId}|${e.key}`, e.text.length]));
+  const pts = recs.flatMap((rec) =>
+    rec.order.map((k, i) => ({
+      grade: rec.grades[i]!,
+      chars: passageLen.get(`${rec.queryId}|${k}`) ?? 0,
+    })),
+  );
+  const lb = lengthBias(pts);
+  out(
+    `Length bias (correlation of grade with passage length): ${lb === null ? 'n/a' : lb.toFixed(2)}`,
+  );
+  if (flag('record') && r.kappa) {
+    const budget = new CallBudget(ledgerPath(store()));
+    const rec = writeRunRecord(path.join(repoRoot, 'eval-runs'), {
+      kind: 'gold-agreement',
+      gitSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot }).toString().trim(),
+      datasetHash: sha256(
+        readFileSync(file('pool.jsonl'), 'utf8') + readFileSync(file('queries.jsonl'), 'utf8'),
+      ),
+      split: 'all',
+      n: r.nRandom,
+      metrics: {
+        'weighted-kappa': { value: r.kappa.value, ci95: r.kappa.ci95 },
+        'exact-agreement': {
+          value: r.exactAgreementRandom!,
+          ci95: wilsonInterval(Math.round(r.exactAgreementRandom! * r.nRandom), r.nRandom),
+        },
+      },
+      models: Object.fromEntries(Object.entries(JUDGES).map(([k, v]) => [`judge-${k}`, v.model])),
+      promptHashes: { judge: promptHash().slice(0, 32) },
+      llmCalls: { 'wp10-oneoff': budget.used('wp10-oneoff') },
+      timestamp: new Date().toISOString(),
+    });
+    out(
+      `Wrote eval-runs/${rec.runId}.json (counts and metrics only). Reference it as [run:${rec.runId}].`,
+    );
+  }
+}
+
+function cmdReviewSecond() {
+  const sample = JSON.parse(readFileSync(file('review/sample.json'), 'utf8')) as SampledItem[];
+  const human = JSON.parse(readFileSync(file('review/human.json'), 'utf8')) as Record<
+    string,
+    number
+  >;
+  const adjudicated = sample.filter((s) => s.stratum === 'random' && s.key in human);
+  const pick = selectAdjudicationSample(adjudicated, {
+    fraction: Math.min(1, num('count', 45) / Math.max(1, adjudicated.length)),
+    randomShare: 1,
+    seed: 2,
+  });
+  writeText(file('review/sample-second.json'), JSON.stringify(pick, null, 2) + '\n', flag('force'));
+  writeText(file('review/review-second.html'), buildBlindReviewHtml(pick, 2), flag('force'));
+  out(
+    `Second-rater page for ${pick.length} items: ${file('review/review-second.html')}. Give it to a different person.`,
+  );
+}
+
+function cmdReportSecond() {
+  const g = opt('grades');
+  if (!g) throw new Error('Pass --grades=<second rater json>');
+  const pick = JSON.parse(readFileSync(file('review/sample-second.json'), 'utf8')) as SampledItem[];
+  const second = parseHumanLabels(JSON.parse(readFileSync(g, 'utf8')), pick).labels;
+  const first = JSON.parse(readFileSync(file('review/human.json'), 'utf8')) as Record<
+    string,
+    number
+  >;
+  const pairs: Pair[] = Object.keys(second).map((k) => ({ a: first[k]!, b: second[k]! }));
+  const r = bootstrapKappa(pairs, { seed: 3 });
+  out(
+    `Human-human weighted kappa on ${pairs.length} items: ${r ? `${r.value.toFixed(3)} (95% ${r.ci95[0].toFixed(3)} to ${r.ci95[1].toFixed(3)})` : 'not defined'}. This is the ceiling to compare the LLM labels against.`,
+  );
+}
+
+function cmdBuild() {
+  const version = opt('version');
+  if (!version) throw new Error('Pass --version=<e.g. 3.0.0>');
+  const queries = readQueries();
+  const { problems, leaks } = checkAll(queries);
+  if ((problems.length > 0 || leaks.length > 0) && !flag('force')) {
+    out(
+      problems
+        .concat(leaks.map((l) => `leak ${l.queryId} ${l.where} ${l.ref} ${l.kind}`))
+        .join('\n'),
+    );
+    throw new Error('The query set has problems; fix them or pass --force');
+  }
+  const ledgers = Object.keys(JUDGES).flatMap((n) => readLedger(file(`labels-${n}.jsonl`)));
+  const humanFile = file('review/human.json');
+  const human = existsSync(humanFile)
+    ? Object.entries(JSON.parse(readFileSync(humanFile, 'utf8')) as Record<string, number>).map(
+        ([id, grade]) => {
+          const [queryId, ...rest] = id.split('|');
+          return { queryId: queryId!, key: rest.join('|'), grade };
+        },
+      )
+    : [];
+  const qrels = resolveFinalLabels(ledgers, human);
+  const summary = labelSummary(qrels);
+  const m = writeDatasetVersion(store(), {
+    name: 'gold-v3',
+    version,
+    files: [
+      { path: 'queries.jsonl', content: queries.map((q) => JSON.stringify(q)).join('\n') + '\n' },
+      { path: 'pool.jsonl', content: readFileSync(file('pool.jsonl'), 'utf8') },
+      { path: 'qrels.jsonl', content: toQrelsJsonl(qrels) },
+    ],
+    metadata: {
+      summary,
+      judges: Object.fromEntries(Object.entries(JUDGES).map(([k, v]) => [k, v.model])),
+      promptHash: promptHash(),
+    },
+  });
+  out(`Wrote gold-v3@${version} (hash ${m.datasetHash.slice(0, 12)}). ${JSON.stringify(summary)}`);
+}
+
+function cmdStatus() {
+  const q = existsSync(file('queries.jsonl')) ? readQueries() : [];
+  out(
+    `queries: ${q.length} (${JSON.stringify(Object.fromEntries((['qa', 'extraction', 'recommendation'] as const).map((t) => [t, q.filter((x) => x.task === t).length])))})`,
+  );
+  out(`pool entries: ${readPool().length}`);
+  for (const n of Object.keys(JUDGES))
+    out(`labeled batches ${n}: ${readLedger(file(`labels-${n}.jsonl`)).length}`);
+  const b = new CallBudget(ledgerPath(store()));
+  out(`wp10-oneoff budget: used ${b.used('wp10-oneoff')} of ${DEFAULT_POOLS['wp10-oneoff']!.cap}`);
+  out(
+    `human grades: ${existsSync(file('review/human.json')) ? Object.keys(JSON.parse(readFileSync(file('review/human.json'), 'utf8'))).length : 0}`,
+  );
+}
+
+async function main() {
+  const [cmd, sub] = args.filter((a) => !a.startsWith('--'));
+  switch (`${cmd ?? ''} ${sub ?? ''}`.trim()) {
+    case 'status':
+      return cmdStatus();
+    case 'queries check': {
+      const { problems, leaks } = checkAll(readQueries());
+      out(
+        problems.length + leaks.length === 0
+          ? 'Query set passes all checks.'
+          : [
+              ...problems,
+              ...leaks.map((l) => `leak ${l.queryId} ${l.where} ${l.ref} ${l.kind}`),
+            ].join('\n'),
+      );
+      if (problems.length + leaks.length > 0) process.exitCode = 1;
+      return;
+    }
+    case 'leakage': {
+      const leaks = checkLeakage({ queries: readQueries(), repoTexts: scanRepoTexts(repoRoot) });
+      out(
+        leaks.length === 0
+          ? 'No leakage found.'
+          : leaks.map((l) => `${l.queryId} ${l.where} ${l.ref} ${l.kind}`).join('\n'),
+      );
+      if (leaks.length > 0) process.exitCode = 1;
+      return;
+    }
+    case 'pool':
+      return cmdPool();
+    case 'label':
+      return cmdLabel();
+    case 'review build':
+      return cmdReviewBuild();
+    case 'review report':
+      return cmdReviewReport();
+    case 'review second':
+      return cmdReviewSecond();
+    case 'review report-second':
+      return cmdReportSecond();
+    case 'build':
+      return cmdBuild();
+    default:
+      out(
+        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank (pool); --batch --max-calls --daily-cap (label); --fraction --seed --force (review build); --record (review report); --count (review second).',
+      );
+      process.exitCode = cmd ? 1 : 0;
+  }
+}
+
+main().catch((e) => {
+  process.stderr.write(`[eval:gold] ${e instanceof Error ? e.message : String(e)}\n`);
+  process.exitCode = 1;
+});
