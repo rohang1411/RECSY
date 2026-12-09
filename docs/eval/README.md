@@ -127,6 +127,8 @@ Private eval data (held-out test split, labels, raw logs, corpus snapshots) does
 
 ## Gold dataset v3 workflow (Plan 35 WP-10)
 
+Run `pnpm eval:gold preflight` first: it reports (presence only, never values) whether `EVAL_PRIVATE_DIR`, both judge keys, the query set and the database are ready, and how many active chunks each queried phone has.
+
 All steps run locally with `pnpm eval:gold` and keep private data under `$EVAL_PRIVATE_DIR/work/wp10/`. Nothing from the labels, queries or passages is written into this repository; only `eval-runs/` records (counts and metrics) are.
 
 1. Put authored queries in `work/wp10/queries.jsonl` (schema and scrubber rules: `src/services/eval/gold/query-set.ts`). `pnpm eval:gold queries check` validates the schema, the Plan 35 composition and the leakage rule; `pnpm eval:gold leakage` runs the leakage rule alone. Extraction and recommendation queries also need a gold file next to `queries.jsonl` (`extraction-gold.jsonl`, `recommendation-gold.jsonl`, schemas in `src/services/eval/gold/task-gold.ts`); the check fails when a query has no gold or a gold line has no query. Extraction gold lists only fields the message states, and `scoreExtraction` scores those fields. Recommendation gold holds constraints only; the feasible set comes from verified catalog specs at eval time, and pairwise preferences need a human.
