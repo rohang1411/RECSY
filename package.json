@@ -46,6 +46,7 @@
     "retrieval:smoke": "tsx --import ./scripts/load-env.mjs scripts/retrieval-smoke.ts",
     "ci:retrieval-fixture": "tsx scripts/seed-retrieval-eval-fixture.ts",
     "eval:retrieval": "tsx --import ./scripts/load-env.mjs scripts/eval-retrieval.ts",
+    "eval:recommender": "tsx --import ./scripts/load-env.mjs scripts/eval-recommender.ts",
     "eval:answers": "tsx --import ./scripts/load-env.mjs scripts/eval-answers.ts",
     "eval:retrieval:v3": "tsx --import ./scripts/load-env.mjs scripts/eval-retrieval-v3.ts",
     "eval:benchmark": "tsx --import ./scripts/load-env.mjs scripts/eval-benchmark.ts",
