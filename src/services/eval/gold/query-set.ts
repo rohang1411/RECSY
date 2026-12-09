@@ -44,6 +44,8 @@ export const goldQuerySchema = z
     segment: z.enum(SEGMENTS),
     answerability: z.enum(ANSWERABILITY),
     /** BCP 47 language tag such as `en` or `hi-Latn` for code-mixed text. */
+    /** Slugs of the phones the question is about (retrieval is phone-scoped); empty for catalog-wide tasks. */
+    phones: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/)).max(4),
     language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/),
     split: z.enum(['dev', 'test']),
   })
