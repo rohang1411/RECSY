@@ -149,6 +149,15 @@ The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-55
 - `pnpm eval:retrieval:v3 compare --base=baseline --head=<run>` is the local regression gate: a paired bootstrap of head minus base, and exit code 1 when the whole 95% interval is below zero. Run it before merging a change to retrieval, chat or fixtures. Per decision D7 there is no CI job and no deploy key; the gate runs on the owner's machine. <!-- not-a-metric -->
 - `--record` writes a public run record in `eval-runs/` (aggregates only). A run with failed searches is refused unless `--allow-errors` is given, so failures cannot pass as low scores. Re-ingest changes chunk IDs, so labels are keyed by `sourceId:contentHash` and survive it; chunks whose text changed lose their labels and show up in `judged@8`.
 
+## Answer-quality harness (Plan 35 WP-12, deterministic part)
+
+`pnpm eval:answers` runs the production streaming entry point (`runPhoneQnaStream`, the one `/api/ask` uses) on the single-phone QA queries of the gold set, with the chat cache off, and scores the text the user was shown (the streamed deltas), not the post-processed final text. It needs the eval database and a Gemini key from `.env.local`.
+
+- `pnpm eval:answers generate --name=<label>` stores each answer and its retrieved passages in `$EVAL_PRIVATE_DIR/work/wp12/<label>/answers.jsonl` (private: it holds answer text). It paces Gemini calls with `--rpm` (default 4, under the measured limit of 5 per minute per model), resumes where it stopped, retries answers that errored and stops after 5 errors in a row. The test split needs `--final`.
+- `pnpm eval:answers report --name=<label> [--record]` is offline and free. It reports abstention precision and recall and the false-abstain rate (answerable and unanswerable questions only), how many adversarial questions were declined, answers with a phantom citation tag, answers whose numbers are missing from their passages, citation coverage, how often the shown text differs from the final text, and time to first token. Proportions have Wilson intervals. <!-- not-a-metric -->
+- "Declined" means the system abstained or the answer has no citation tag at all. The system prompt requires a tag on every substantive claim, so this is a proxy; a judge pass will replace it.
+- Not measured here: whether a cited passage truly supports its sentence, nugget recall and numeric accuracy against catalog specs. Those need a judge validated on owner-labelled sentences (Plan 35 WP-12) and are the next step.
+
 ### Run records
 
 Harnesses write the public summary with `writeRunRecord` (`src/services/eval/run-record.ts`): counts, metric values with a confidence interval (or an explicit `ci95: null` when not computed), hashes, model IDs and call counts. The schema has no free-text fields, so query and answer text cannot reach `eval-runs/`; raw outputs go to the private store. A run record is never overwritten.
