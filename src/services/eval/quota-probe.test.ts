@@ -10,7 +10,13 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { parseQuotaError, probeKeyModel, summarizeProbe } from './quota-probe';
+import {
+  parseCompatQuotaError,
+  parseQuotaError,
+  pickRateLimitHeaders,
+  probeKeyModel,
+  summarizeProbe,
+} from './quota-probe';
 
 const quotaBody = (quotaId: string, retry = '12s') => ({
   error: {
@@ -105,5 +111,64 @@ describe('probeKeyModel', () => {
     );
     expect(capped.totalRequests).toBe(2);
     expect(capped.stoppedBecause).toBe('max-requests');
+  });
+});
+
+describe('OpenAI-compatible providers', () => {
+  const body = {
+    error: {
+      message:
+        'Rate limit reached for model `m` in organization `org_secret` on requests per day (RPD): Limit 9, Used 9. Please try again in 1m26.4s.',
+    },
+  };
+  it('reads the limit window and value without keeping the message', () => {
+    const p = parseCompatQuotaError(body, new Headers());
+    expect(p.perDay).toBe(true);
+    expect(p.violations[0]).toMatchObject({ quotaValue: '9' });
+    expect(p.violations[0]!.quotaId).toContain('requests per day');
+    expect(JSON.stringify(p)).not.toContain('org_secret');
+    expect(p.retryDelaySeconds).toBe(87);
+  });
+  it('prefers the retry-after header', () => {
+    const p = parseCompatQuotaError(body, new Headers({ 'retry-after': '30' }));
+    expect(p.retryDelaySeconds).toBe(30);
+  });
+  it('keeps only rate-limit headers', () => {
+    const h = pickRateLimitHeaders(
+      new Headers({
+        'x-ratelimit-limit-requests': '30',
+        authorization: 'secret',
+        'content-type': 'x',
+      }),
+    );
+    expect(h).toEqual({ 'x-ratelimit-limit-requests': '30' });
+  });
+  it('probes a chat endpoint with a bearer key', async () => {
+    const seen: string[] = [];
+    const queue = [
+      new Response('{}', { status: 200, headers: { 'x-ratelimit-limit-requests': '30' } }),
+      new Response(JSON.stringify(body), { status: 429 }),
+    ];
+    const r = await probeKeyModel(
+      {
+        model: 'm',
+        kind: 'chat',
+        baseUrl: 'https://x.test/v1/',
+        apiKey: 'k',
+        maxRequests: 9,
+        untilDaily: false,
+      },
+      {
+        fetch: async (url, init) => {
+          seen.push(`${String(url)} ${(init?.headers as Record<string, string>).authorization}`);
+          return queue.shift()!;
+        },
+        sleep: async () => {},
+        now: () => 0,
+      },
+    );
+    expect(seen[0]).toBe('https://x.test/v1/chat/completions Bearer k');
+    expect(r.rateLimitHeaders).toEqual({ 'x-ratelimit-limit-requests': '30' });
+    expect(r.stoppedBecause).toBe('per-day-limit');
   });
 });
