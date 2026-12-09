@@ -26,6 +26,7 @@ const make = (text: string, over: Partial<GoldQuery> = {}): GoldQuery => ({
   origin: 'authored',
   category: 'spec-lookup',
   segment: 'mid',
+  phones: [],
   answerability: 'answerable',
   language: 'en',
   split: splitFor(text),
