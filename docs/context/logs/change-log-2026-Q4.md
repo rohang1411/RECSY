@@ -157,3 +157,7 @@
 
 - Added fixture/schema/catalog/corpus preflight, run provenance, explicit stub/live selection, bounded retrieval load accounting, error diagnostics, and production evaluation-token gating. Corrected strict budget and form-factor behavior after a real component run exposed unpriced picks passing budget checks.
 - Current runs and blockers are recorded in [campaign plan 21](../../ImplementationPlans/21.%20production-evaluation-campaign.md); plan 20 preserves historical findings. Q&A still lacks catalog/corpus coverage for five fixture phones. The `recommendation_sessions.client_id` mismatch is repaired locally and verified through isolated HTTP tests; the remote build still requires publication and verification. No live-model quality or production-readiness claim is established.
+
+### 2026-12-09 — Private eval store and eval call budget
+
+- Added `src/services/eval/private-store/` (local versioned eval folder outside the repo, immutable dataset versions with hashed manifests, config snapshots, verify) and a ledger-backed call budget for D6, plus `pnpm eval:store`. Owner decisions D1 to D8 are recorded in Plan 35 section 3 notes and project memory; D7 is a local folder, not a private repo or CI. See [eval README](../../eval/README.md#private-eval-store-and-call-budget-plan-35-d6-d7).

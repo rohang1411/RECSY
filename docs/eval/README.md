@@ -113,3 +113,13 @@ Never write a metric you did not produce by running a command. Quote the run ID.
 - A line that only looks like a metric takes a reviewer-visible `<!-- not-a-metric -->` on the same or the previous line. A document that quotes external studies, estimates or retracted figures declares `<!-- not-a-metric:file -->` in its first five lines.
 - Code must not generate hits or misses from loop indices, and must not assign a numeric literal to `primaryMetricValue` outside tests and fixtures.
 - `pnpm check:metrics` runs in CI on the lines a change adds. `pnpm check:metrics --all` audits every tracked file. A line that a change only moves unchanged from one place to another (for example when a document is split) is not treated as new; changing it makes it new.
+
+## Private eval store and call budget (Plan 35 D6, D7)
+
+Private eval data (held-out test split, labels, raw logs, corpus snapshots) does not go in this public repository, and the owner has no spare CI minutes, so it lives in a local, versioned folder:
+
+- Set `EVAL_PRIVATE_DIR` to a folder **outside** this repo, then run `pnpm eval:store init`. It creates a local git repo with no remote; nothing is pushed.
+- A dataset version is written once with a `MANIFEST.json` (file hashes, dataset hash, model IDs, prompt hashes, seed, split) and cannot be overwritten. Run configs are saved as content-addressed files under `configs/`.
+- `pnpm eval:store verify` re-hashes every version; `pnpm eval:store commit "<message>"` records a snapshot in the store history. Back the folder up yourself.
+- `pnpm eval:store budget` shows the LLM call budget: a nightly pool of about 5,000 judge calls a month and a one-off pool of about 20,000 calls for the WP-10 gold dataset (D6). Callers reserve calls before making them and stop at the cap; an optional daily cap supports free-tier request quotas. The free-tier quota itself is not measured yet.
+- Code: `src/services/eval/private-store/`. The store never touches a database or an LLM.
