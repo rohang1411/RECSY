@@ -161,13 +161,17 @@ The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-55
 - The buffered path (`runPhoneQna`) and the streaming path (`runPhoneQnaStream`) differ. The buffered path removes the citation tags that the lexical entailment gate rejects; the streaming path has already shown the text, so it keeps them and only counts the claims. `src/services/chat/answer-parity.test.ts` pins this. The harness scores the streaming path, so it is the stricter view; `eval-quality.ts`, the Simulation Studio Q&A runner and the MCP server still call the buffered path and look better than what a streaming user sees. The entailment gate itself is a word-overlap heuristic, not a trained entailment model, which is one reason a judge is needed.
 - Not measured: nugget recall and numeric accuracy against catalog specs (they need the nuggets and the unit normalization of Plan 35 WP-23).
 
-## Recommender evaluation (Plan 35 WP-13, extraction part)
+## Recommender evaluation (Plan 35 WP-13)
 
 `pnpm eval:recommender extract generate --name=<label>` runs the production `extractUserRequirements` over the extraction queries of the gold set (`queries.jsonl` and `extraction-gold.jsonl` from `pnpm eval:gold`). Multi-turn edits replay their earlier turns first and carry the previous state forward, as a session does. It paces Gemini (`--rpm`, default 4), resumes, retries errored cases and stops after 5 errors in a row. The test split needs `--final`.
 
 `pnpm eval:recommender extract report --name=<label> [--record]` is offline. It reports, with Wilson intervals, the accuracy of each slot the gold states (budget, aspects as the top-N set, liked and disliked brands, foldable, weight, must-have terms, whether a clarifying question was right) and the share of messages with every slot right, split into single-turn and multi-turn edits. These are exact-match accuracies per slot, not token-level F1. <!-- not-a-metric -->
 
-Not built yet: hard-constraint satisfaction and wrongly-excluded rate on the ranker, catalog coverage, and the blinded pairwise preference comparison (that needs rater time).
+`pnpm eval:recommender rank --name=<label> [--record]` runs the production ranker on the constraints of each persona in `recommendation-gold.jsonl`, with no LLM call, so it costs no quota and isolates ranking from extraction. It needs `DATABASE_URL`. The ranker is called as production calls it: no relaxation, equal aspect weights, no query embedding. A separate verifier (`ranker-eval.ts`) checks each pick against the same catalog specs and reports, with Wilson intervals: personas whose picks break a requested constraint, personas with a pick whose constraint the spec cannot confirm, personas with a feasible phone that got no picks, personas the gold marks infeasible that still got picks, and personas where phones were left out only because a requested feature is unknown in their spec (Plan 35 N-13). Coverage is the number of distinct phones picked out of the catalog. <!-- not-a-metric -->
+
+The verifier reads the same catalog as the ranker, so it guards the filter path and the handling of missing data. It is not independent proof that the catalog specs are right, and it does not measure whether the order of the picks suits the persona. Feasibility ignores 5G and eSIM, which the ranker infers from brand, year and chipset.
+
+Not built yet: the blinded pairwise preference comparison (that needs rater time), and a nugget-level check of the answers.
 
 ### Run records
 

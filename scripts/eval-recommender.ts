@@ -2,7 +2,7 @@
 /**
  * Recommender evaluation (Plan 35 WP-13).
  *
- * Contents: `extract generate`, `extract report`. Run `pnpm eval:recommender` with no arguments for usage.
+ * Contents: `extract generate`, `extract report`, `rank`. Run `pnpm eval:recommender` with no arguments for usage.
  *
  * Notes: `extract generate` runs the production `extractUserRequirements` over the extraction queries of the gold
  * set, replaying earlier turns of multi-turn edits so the previous state is carried forward like in a session, and
@@ -11,17 +11,23 @@
  * row. `extract report` is offline: per-slot accuracy and the share of messages with every slot right, with Wilson
  * intervals, split by single-turn and multi-turn; `--record` writes the public run record. Gold files
  * (`queries.jsonl`, `extraction-gold.jsonl`) come from `pnpm eval:gold`. The test split needs `--final`. A script,
- * not `src/`, so it reads `process.env` directly. Needs a Gemini key from `.env.local`; no database.
+ * not `src/`, so it reads `process.env` directly. `extract generate` needs a Gemini key from `.env.local`.
+ *
+ * `rank` loads the live catalog and runs the production ranker on the constraints of each persona in
+ * `recommendation-gold.jsonl` (no LLM call, no quota). It reports constraint violations, unconfirmed picks, empty
+ * results, wrongly excluded phones and coverage with Wilson intervals; see `ranker-eval.ts` for definitions and the
+ * limits of the verifier. It needs `DATABASE_URL` and writes per-persona results to
+ * `work/wp13/<name>/ranking.jsonl`.
  *
  * Used by: `pnpm eval:recommender`.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { RequestPacer } from '@/services/eval/gold/judge';
 import { goldQuerySchema } from '@/services/eval/gold/query-set';
-import { extractionGoldSchema } from '@/services/eval/gold/task-gold';
+import { extractionGoldSchema, recommendationGoldSchema } from '@/services/eval/gold/task-gold';
 import { resolveStoreDir, sha256 } from '@/services/eval/private-store/store';
 import {
   runExtractionCase,
@@ -29,6 +35,12 @@ import {
   type ExtractionOutcome,
   type Rate,
 } from '@/services/eval/recommender/extraction-eval';
+import {
+  evaluatePersona,
+  personaRequirements,
+  summarizeRanker,
+  type PersonaResult,
+} from '@/services/eval/recommender/ranker-eval';
 import { writeRunRecord } from '@/services/eval/run-record';
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -181,15 +193,103 @@ function cmdExtractReport() {
   }
 }
 
+async function cmdRank() {
+  const name = nameArg();
+  const split = splitArg();
+  const gold = new Map(
+    jsonl<unknown>(wp10('recommendation-gold.jsonl')).map((g) => {
+      const p = recommendationGoldSchema.parse(g);
+      return [p.id, p] as const;
+    }),
+  );
+  const cases = jsonl<unknown>(wp10('queries.jsonl'))
+    .map((q) => goldQuerySchema.parse(q))
+    .filter((q) => q.task === 'recommendation' && q.split === split)
+    .flatMap((q) => {
+      const g = gold.get(q.id);
+      return g ? [{ query: q, gold: g }] : [];
+    });
+  if (cases.length === 0) throw new Error(`No recommendation personas on the ${split} split.`);
+  const [{ getDb }, { loadRecommendationCatalog }, { rankCandidates }, { ASPECT_NAMES }] =
+    await Promise.all([
+      import('@/services/db/client'),
+      import('@/services/recommender/catalog'),
+      import('@/services/recommender/match'),
+      import('@/lib/constants'),
+    ]);
+  const catalog = await loadRecommendationCatalog(getDb());
+  const weights = new Map(ASPECT_NAMES.map((a) => [a, 1 / ASPECT_NAMES.length]));
+  const now = new Date();
+  const results: PersonaResult[] = cases.map((c) => {
+    const ranked = rankCandidates(catalog, personaRequirements(c.gold), weights, { now });
+    const picks = ranked.picks.flatMap((p) => {
+      const entry = catalog.find((x) => x.phoneId === p.phoneId);
+      return entry ? [entry] : [];
+    });
+    return evaluatePersona({
+      id: c.query.id,
+      gold: c.gold,
+      expectInfeasible: c.query.answerability === 'unanswerable',
+      catalog,
+      picks,
+      now,
+    });
+  });
+  mkdirSync(runDir(name), { recursive: true });
+  writeFileSync(
+    path.join(runDir(name), 'ranking.jsonl'),
+    results.map((r) => JSON.stringify(r)).join('\n') + '\n',
+  );
+  const s = summarizeRanker(results, catalog.length);
+  out(`${s.personas} personas on the ${split} split, catalog of ${catalog.length} phones`);
+  out(`picks break a constraint     ${fmt(s.violation)}`);
+  out(`picks not confirmable        ${fmt(s.unverified)}`);
+  out(`feasible but no picks        ${fmt(s.feasibleButEmpty)}`);
+  out(`infeasible but got picks     ${fmt(s.infeasibleWithPicks)}`);
+  out(`personas with wrongly excl.  ${fmt(s.wronglyExcludedPersonas)}`);
+  out(`phones wrongly excluded (summed over personas): ${s.wronglyExcludedPhones}`);
+  out(`coverage: ${s.coverage.distinct} distinct phones picked of ${s.coverage.catalog}`);
+  if (flag('record')) {
+    const metrics: Record<string, { value: number; ci95: [number, number] | null }> = {};
+    const add = (k: string, r: Rate) => {
+      if (r.value !== null) metrics[k] = { value: r.value, ci95: r.ci95 };
+    };
+    add('constraint-violation-rate', s.violation);
+    add('unconfirmed-pick-rate', s.unverified);
+    add('feasible-but-empty-rate', s.feasibleButEmpty);
+    add('infeasible-with-picks-rate', s.infeasibleWithPicks);
+    add('wrongly-excluded-persona-rate', s.wronglyExcludedPersonas);
+    metrics['catalog-coverage'] = {
+      value: s.coverage.distinct / (s.coverage.catalog || 1),
+      ci95: null,
+    };
+    const rec = writeRunRecord(path.join(repoRoot, 'eval-runs'), {
+      kind: 'ranker-constraints-v1',
+      gitSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot }).toString().trim(),
+      datasetHash: sha256(
+        readFileSync(wp10('queries.jsonl'), 'utf8') +
+          readFileSync(wp10('recommendation-gold.jsonl'), 'utf8'),
+      ),
+      split,
+      n: s.personas,
+      metrics,
+      timestamp: now.toISOString(),
+    });
+    out(`Run record written: eval-runs/${rec.runId}.json (cite it as [run:${rec.runId}])`);
+  }
+}
+
 async function main() {
   const [cmd, sub] = args.filter((a) => !a.startsWith('--'));
   if (cmd === 'extract' && sub === 'generate') return cmdExtractGenerate();
   if (cmd === 'extract' && sub === 'report') return cmdExtractReport();
+  if (cmd === 'rank') return cmdRank();
   out(
     [
       'Usage:',
       '  pnpm eval:recommender extract generate --name=<label> [--split=dev|test --final] [--limit=N] [--rpm=4]',
       '  pnpm eval:recommender extract report --name=<label> [--split=dev|test --final] [--record]',
+      '  pnpm eval:recommender rank --name=<label> [--split=dev|test --final] [--record]   (needs DATABASE_URL)',
     ].join('\n'),
   );
 }
