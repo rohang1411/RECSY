@@ -2,7 +2,7 @@
 /**
  * Gold dataset v3 CLI (Plan 35 WP-10).
  *
- * Contents: `status`, `queries check`, `leakage`, `pool`, `label`, `review build|report|second|report-second` and
+ * Contents: `status`, `preflight`, `queries check`, `leakage`, `pool`, `label`, `review build|report|second|report-second` and
  * `build`. Run `pnpm eval:gold` with no arguments for usage.
  *
  * Notes: everything private (queries, pooled passages, labels, human grades) lives under
@@ -562,11 +562,54 @@ function cmdStatus() {
   );
 }
 
+/** Check the setup before a long run. Prints presence and counts only, never a key or a connection string. */
+async function cmdPreflight() {
+  const ok = (good: boolean, msg: string) => out(`${good ? 'ok  ' : 'FAIL'} ${msg}`);
+  let dir = '';
+  try {
+    dir = store();
+    ok(true, 'EVAL_PRIVATE_DIR is set and outside the repo');
+  } catch (e) {
+    ok(false, `EVAL_PRIVATE_DIR: ${(e as Error).message}`);
+    process.exitCode = 1;
+    return;
+  }
+  ok(existsSync(file('queries.jsonl')), `queries.jsonl in ${path.join(dir, 'work', 'wp10')}`);
+  for (const [name, j] of Object.entries(JUDGES)) {
+    ok(Boolean(process.env[j.envKey]?.trim()), `${j.envKey} present (judge ${name})`);
+  }
+  if (existsSync(file('queries.jsonl'))) {
+    const { problems, leaks } = checkAll(readQueries());
+    ok(
+      problems.length + leaks.length === 0,
+      `query set checks (${problems.length + leaks.length} problems)`,
+    );
+  }
+  try {
+    const { getPostgres } = await import('@/services/db/client');
+    const sql = getPostgres();
+    const slugs = [...new Set(readQueries().flatMap((q) => q.phones))];
+    const rows = await sql<{ slug: string; n: number }[]>`
+      select p.slug, count(c.id)::int as n from phones p
+      left join chunks c on c.phone_id = p.id and c.status = 'active'
+      where p.slug in ${sql(slugs)} group by p.slug`;
+    ok(true, 'database reachable');
+    const have = new Map(rows.map((r) => [r.slug, r.n]));
+    for (const s of slugs) ok((have.get(s) ?? 0) > 0, `${s}: ${have.get(s) ?? 0} active chunks`);
+    await sql.end({ timeout: 2 });
+  } catch (e) {
+    ok(false, `database: ${(e as Error).message.slice(0, 120)}`);
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
   const [cmd, sub] = args.filter((a) => !a.startsWith('--'));
   switch (`${cmd ?? ''} ${sub ?? ''}`.trim()) {
     case 'status':
       return cmdStatus();
+    case 'preflight':
+      return cmdPreflight();
     case 'queries check': {
       const { problems, leaks } = checkAll(readQueries());
       out(
