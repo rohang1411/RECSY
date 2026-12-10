@@ -30,6 +30,7 @@ import { logger } from '@/services/logger';
 
 import { chunkText } from '../chunking';
 import { hashContent } from '../hashing';
+import { extractPublishedDate } from '../published-date';
 import type {
   DiscoverOpts,
   PhoneRef,
@@ -99,6 +100,8 @@ export class ArticleAdapter implements SourceAdapter {
 
   async fetch(candidate: SourceCandidate): Promise<RawSource> {
     const html = await this.fetchHtml(candidate.url);
+    // Plan 35 WP-27: read the date from the raw page before extraction strips the metadata tags.
+    const publishedAt = candidate.publishedAt ?? extractPublishedDate(html);
     const extracted = extractArticle(html, candidate.url);
 
     if (!extracted.text || extracted.text.length < MIN_BODY_CHARS) {
@@ -117,11 +120,13 @@ export class ArticleAdapter implements SourceAdapter {
         // Promote the extracted title if the candidate didn't have one.
         title: candidate.title || extracted.title || candidate.url,
         author: candidate.author ?? extracted.byline ?? null,
+        publishedAt,
       },
       body,
       contentHash,
       raw: {
         siteName: extracted.siteName ?? null,
+        publishedAt,
         excerpt: extracted.excerpt ?? null,
         length: body.length,
       },

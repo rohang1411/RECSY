@@ -52,6 +52,7 @@ import type {
   SourceType,
 } from './types';
 import { chunkContentHashes } from './hashing';
+import { annotateChunks } from './source-signals';
 import { IngestionWriter, type Db } from './writer';
 
 /**
@@ -555,7 +556,8 @@ export class IngestOrchestrator {
           continue;
         }
 
-        const rawChunks = adapter.chunk(raw);
+        // Plan 35 WP-27: flag sponsored sources and chunks that address the model before they are written.
+        const rawChunks = annotateChunks(adapter.chunk(raw), raw.body);
         if (rawChunks.length === 0) {
           log.warn({ url: candidate.url }, 'adapter produced 0 chunks; skipping');
           continue;

@@ -22,6 +22,7 @@ import {
   SCORECARD_TARGET_RESULTS,
 } from './constants';
 import { latestAspectDefinitionsByAspect } from './definitions';
+import { capEvidence } from './evidence-caps';
 import {
   aspectScorecardExtractionSchema,
   type AspectScorecardExtraction,
@@ -337,7 +338,8 @@ export async function runSingleAspect(
       return { ok: true };
     }
 
-    const selectedChunks = stratifyPassages(retrieval.chunks, 8);
+    // Plan 35 WP-27: cap one voice and sponsored material before choosing the passages.
+    const selectedChunks = stratifyPassages(capEvidence(retrieval.chunks, 8).chunks, 8);
     const allowed = chunkAllowList(selectedChunks);
     const byChunk = buildChunkMap(selectedChunks);
 

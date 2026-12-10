@@ -103,4 +103,13 @@ describe('citations', () => {
     expect(resolved[0]?.score).toBe(0.94);
     expect(resolved[0]?.startTs).toBe(245);
   });
+
+  it('marks a citation sponsored only when the chunk metadata says so', () => {
+    const b = '00000000-0000-0000-0000-000000000002';
+    const paid = { ...stubChunk(sampleId), metadata: { sponsored: true } };
+    const plain = { ...stubChunk(b), metadata: { affiliate: true } };
+    const resolved = resolveCitations(`[c:${sampleId}] [c:${b}]`, [paid, plain]);
+    expect(resolved[0]?.sponsored).toBe(true);
+    expect(resolved[1]?.sponsored).toBeUndefined();
+  });
 });

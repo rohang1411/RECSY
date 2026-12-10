@@ -117,6 +117,14 @@ export function CitationPopover({
                 {citation.channel || citation.author}
               </span>
             ) : null}
+            {citation.sponsored ? (
+              <span
+                className="border-warning/40 bg-warning/10 text-warning border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-widest uppercase"
+                data-testid="citation-sponsored"
+              >
+                Sponsored
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2 font-mono text-[10px]">

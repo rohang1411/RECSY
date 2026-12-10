@@ -241,3 +241,24 @@ The ranker used to treat a spec that says nothing as a failure: a phone with no 
 - **Coverage.** `pnpm catalog:coverage` prints, per feature, how many active phones say yes, say no or say nothing.
 - **Before and after.** Run `pnpm eval:recommender rank` on the master from before this change and on this one, same dataset: the wrongly excluded count (phones dropped only because a requested feature is unknown) is the measure; it should fall, and the constraint-violation count among picks must not rise. Not measured yet. <!-- not-a-metric -->
 - **Not done.** Extending the matrix with further features (update years, IP level, charging-wattage thresholds, weight, stylus, satellite messaging, regional 5G bands) is left until real requests exist: the only queries available are the authored seeds, which were written from the current matrix and cannot say what users ask for. Collect them with the WP-16 feedback flywheel first.
+
+## Source conflicts, sponsorship, injection and dates (Plan 35 WP-27)
+
+What changed and what it does not do:
+
+- **Spec conflicts.** `src/services/retrieval/source-conflicts.ts` finds numeric claims in chunk text (battery, charging watts, refresh rate, screen size, weight, RAM, peak brightness) that differ from the phone's catalog spec by more than a per-kind tolerance. It skips comparisons, other variants and refresh rates below the catalog maximum. The catalog can be wrong, so a flag marks a chunk for review. Its false-positive rate is not measured.
+- **Quarantine.** A chunk with `metadata.quarantined = true` is excluded from vector and full-text retrieval, unless a reviewer sets `metadata.quarantineCleared = true`. No migration: retrieval already reads `chunks.metadata`.
+- **Sponsorship.** Ingest now flags sources that disclose a paid placement (`metadata.sponsored`) or use affiliate links (`metadata.affiliate`). A sponsored citation shows a "Sponsored" label in the popover, and one phone's scorecard evidence takes at most one sponsored chunk and about 40% of its passages from one creator or site (`src/services/scorecard/evidence-caps.ts`). Detection is by disclosure phrases, so an undisclosed paid review is not caught. Its miss rate is not measured. <!-- not-a-metric -->
+- **Prompt injection.** Chunks that address an AI model are quarantined at ingest (`quarantineReason = addresses_model`). The patterns are narrow on purpose; a new phrasing will pass.
+- **Dates.** Article ingest reads the page's own publication date (JSON-LD, meta tags, `<time>`) and rejects future, pre-2005 or unparseable values. Reddit and YouTube already store theirs.
+
+Run against the stored corpus (needs `DATABASE_URL`, no LLM). Each is a dry run until `--apply`; read the dry run first:
+
+```
+pnpm sources:audit conflicts
+pnpm sources:audit sponsorship
+pnpm sources:audit injection
+pnpm sources:audit dates [--fetch] [--limit=200]
+```
+
+Add `--apply` to write the flags. `--fetch` re-reads undated articles through the polite HTTP layer (robots.txt and per-host rate limits). To undo one flag by hand set `metadata.quarantineCleared` on the chunk. WP-35 schedules the dry runs nightly.

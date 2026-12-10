@@ -74,6 +74,7 @@ function resolveSingleCitation(
     type: ch.source.type,
     anchor: ch.anchor ?? null,
     startTs: ch.startTs ?? null,
+    ...(ch.metadata?.sponsored === true ? { sponsored: true } : {}),
   };
 }
 
