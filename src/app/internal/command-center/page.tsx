@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Database, GitBranch, Layers, Sparkles } from 'lucide-react';
 
+import { LlmPerformance } from '@/app/internal/pipeline/_components/llm-performance';
 import { LlmUsageMonitor } from '@/app/internal/pipeline/_components/llm-usage-monitor';
 import { SectionHint } from '@/app/internal/pipeline/_components/section-hint';
 import { SystemIntegrityRadar } from './_components/system-integrity-radar';
@@ -10,6 +11,7 @@ import {
   loadCommandCenterDatabaseSummary,
   type CommandCenterDatabaseSummary,
 } from '@/services/internal/database-dashboard';
+import { loadLlmPerformance } from '@/services/internal/llm-performance';
 import { loadLlmUsageMonitorData } from '@/services/internal/llm-usage-monitor';
 import { summarizeVerifiedDailyQuota } from '@/services/internal/gemini-quota-summary';
 import {
@@ -116,13 +118,19 @@ export default async function CommandCenterPage({ searchParams }: PageProps = {}
   const [dbDataResult] = await Promise.allSettled([
     loadCommandCenterDatabaseSummary({ forceRefresh }),
   ]);
-  const [llmUsageResult, allRunsResult, ingestionSummaryResult, integrityAuditResult] =
-    await Promise.allSettled([
-      loadLlmUsageMonitorData({ forceRefresh }),
-      loadAllUnifiedPipelineRuns({ forceRefresh }),
-      loadCommandCenterIngestionSummary({ forceRefresh }),
-      runSystemIntegrityAudit(),
-    ]);
+  const [
+    llmUsageResult,
+    llmPerformanceResult,
+    allRunsResult,
+    ingestionSummaryResult,
+    integrityAuditResult,
+  ] = await Promise.allSettled([
+    loadLlmUsageMonitorData({ forceRefresh }),
+    loadLlmPerformance(),
+    loadAllUnifiedPipelineRuns({ forceRefresh }),
+    loadCommandCenterIngestionSummary({ forceRefresh }),
+    runSystemIntegrityAudit(),
+  ]);
 
   const dbData = dbDataResult.status === 'fulfilled' ? dbDataResult.value : FALLBACK_DB_DATA;
   const llmUsage =
@@ -526,6 +534,10 @@ export default async function CommandCenterPage({ searchParams }: PageProps = {}
 
       {/* Dual-Rail Gemini Quota Monitor */}
       <LlmUsageMonitor data={llmUsage} />
+
+      {llmPerformanceResult.status === 'fulfilled' ? (
+        <LlmPerformance {...llmPerformanceResult.value} />
+      ) : null}
 
       {/* Recent Pipeline Activity Overview */}
       <section className="border-outline-variant bg-background mt-12 border">

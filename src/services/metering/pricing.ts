@@ -6,6 +6,13 @@
  * e.g. $0.15 per 1M input tokens = 150,000 micro-USD.
  */
 
+/**
+ * Version of the price table below. Bump it whenever a price changes, so a stored cost can be tied to the table that
+ * produced it (Plan 35 WP-31). These are list prices for a paid plan: on the free tier the real bill is zero, and the
+ * figure is only a comparison. The values were set in Plan 25 and were not re-checked against provider pages in WP-31.
+ */
+export const PRICE_TABLE_VERSION = 'plan25-v1';
+
 export interface ModelPricing {
   readonly inPerMTok: number; // micro-USD per 1M input tokens
   readonly outPerMTok: number; // micro-USD per 1M output tokens
@@ -53,4 +60,18 @@ export function estimateQueryCostMicros(
   const outCost = (tout * pricing.outPerMTok) / 1_000_000;
 
   return Math.round(inCost + outCost);
+}
+
+/**
+ * List-price equivalent in micro-USD, or null when the model is not in the price table. Unlike
+ * `estimateQueryCostMicros` it never falls back to a default price, so an unpriced model shows up as "not priced"
+ * in cost summaries instead of as a made-up number.
+ */
+export function listCostMicros(
+  model: string | null | undefined,
+  tokensIn: number | null | undefined,
+  tokensOut: number | null | undefined,
+): number | null {
+  if (!model || !MODEL_PRICING_MAP[model]) return null;
+  return estimateQueryCostMicros(model, tokensIn, tokensOut);
 }
