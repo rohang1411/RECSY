@@ -37,8 +37,12 @@ export {
   bootstrapNextScorecardAt,
   type ScorecardPickedPhone,
 } from './scheduler';
+export { currentScorer, scorecardPromptHash } from './agent';
 export {
+  combineFingerprint,
   computeChunkFingerprint,
+  computeScorecardFingerprint,
+  type ScorerIdentity,
   getCompletedAspectsForFingerprint,
   getLastScorecardFingerprint,
 } from './staleness';

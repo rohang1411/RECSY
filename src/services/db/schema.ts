@@ -460,6 +460,10 @@ export const aspects = pgTable(
     /** Array of `{ chunkId, excerpt, sentiment, anchor }`. */
     supportingQuotes: jsonb('supporting_quotes').notNull().$type<unknown[]>().default([]),
     dissentingQuotes: jsonb('dissenting_quotes').notNull().$type<unknown[]>().default([]),
+    /** Model that produced this score; null for rows written before Plan 35 WP-25. */
+    scorerModel: text('scorer_model'),
+    /** Hash of the extraction prompt template that produced it (see `scorecardPromptHash`). */
+    promptHash: text('prompt_hash'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -481,6 +485,8 @@ export const scorecardRuns = pgTable(
     status: ingestStatusEnum('status').notNull(),
     skipReason: text('skip_reason'),
     chunkFingerprint: text('chunk_fingerprint'),
+    scorerModel: text('scorer_model'),
+    promptHash: text('prompt_hash'),
     score: numeric('score', { precision: 3, scale: 1 }),
     confidence: numeric('confidence', { precision: 3, scale: 2 }),
     nSources: integer('n_sources'),

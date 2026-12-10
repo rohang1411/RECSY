@@ -2,6 +2,8 @@
  * Aspect scorecard agent — Phase 4. Retrieves passages, asks the LLM for a
  * structured score + evidence, validates chunk ids, upserts `aspects`.
  */
+import { createHash } from 'node:crypto';
+
 import type { Logger } from 'pino';
 
 import { env } from '@/env';
@@ -26,7 +28,11 @@ import {
 } from './extraction-schema';
 import { buildCombinedRetrievalQuery } from './query-build';
 import { recencyConfidenceBoost } from './recency';
-import { computeChunkFingerprint, getCompletedAspectsForFingerprint } from './staleness';
+import {
+  computeScorecardFingerprint,
+  getCompletedAspectsForFingerprint,
+  type ScorerIdentity,
+} from './staleness';
 import type { AspectDefinitionRow, ScorecardQuote } from './types';
 
 export interface ScorecardRunContext {
@@ -167,7 +173,7 @@ export function stratifyPassages(
   return [...chosenBaseline, ...chosenRetrospective];
 }
 
-function buildExtractionMessages(input: {
+export function buildExtractionMessages(input: {
   readonly brand: string;
   readonly model: string;
   readonly aspectDescription: string;
@@ -212,6 +218,56 @@ METHODOLOGY RULES:
     { role: 'system', content: system },
     { role: 'user', content: userParts.join('\n\n') },
   ];
+}
+
+let cachedPromptHash: string | null = null;
+
+/** Short hash of a rendered message list. */
+export function hashMessages(messages: readonly ChatMessage[]): string {
+  return createHash('sha256').update(JSON.stringify(messages)).digest('hex').slice(0, 16);
+}
+
+/**
+ * Hash of the extraction prompt template. It renders the real message builder on a fixed fixture, so any change
+ * to the system prompt, the passage layout or the user message layout changes the hash without anyone having to
+ * remember to bump a version.
+ */
+export function scorecardPromptHash(): string {
+  if (cachedPromptHash === null) {
+    const messages = buildExtractionMessages({
+      brand: '{brand}',
+      model: '{model}',
+      aspectDescription: '{aspectDescription}',
+      aspectKey: '{aspect}',
+      chunks: [
+        {
+          chunkId: '00000000-0000-0000-0000-000000000000',
+          sourceId: '{sourceId}',
+          text: '{text}',
+          source: {
+            id: '{sourceId}',
+            type: 'article',
+            title: '{title}',
+            url: 'https://example.invalid',
+            author: null,
+            channel: null,
+            publishedAt: new Date(Date.UTC(2026, 0, 1)),
+          },
+          anchor: null,
+          startTs: null,
+          score: 0,
+        } as RetrievedChunk,
+      ],
+      retryInvalid: ['{invalid}'],
+    });
+    cachedPromptHash = hashMessages(messages);
+  }
+  return cachedPromptHash;
+}
+
+/** The model and prompt that score a phone right now. */
+export function currentScorer(): ScorerIdentity {
+  return { model: env.LLM_CHAT_MODEL, promptHash: scorecardPromptHash() };
 }
 
 async function llmExtract(
@@ -398,6 +454,8 @@ async function recordTelemetry(
     status,
     skipReason: opts.skipReason,
     chunkFingerprint: ctx.chunkFingerprint,
+    scorerModel: currentScorer().model,
+    promptHash: scorecardPromptHash(),
     score: opts.score,
     confidence: opts.confidence,
     nSources: opts.nSources,
@@ -437,6 +495,8 @@ async function upsertAspect(
       summary: row.summary,
       supportingQuotes: row.supportingQuotes,
       dissentingQuotes: row.dissentingQuotes,
+      scorerModel: currentScorer().model,
+      promptHash: scorecardPromptHash(),
     })
     .onConflictDoUpdate({
       target: [aspects.phoneId, aspects.aspectDefinitionId],
@@ -450,6 +510,8 @@ async function upsertAspect(
         summary: sql`excluded.summary`,
         supportingQuotes: sql`excluded.supporting_quotes`,
         dissentingQuotes: sql`excluded.dissenting_quotes`,
+        scorerModel: sql`excluded.scorer_model`,
+        promptHash: sql`excluded.prompt_hash`,
         updatedAt: sql`now()`,
       },
     });
@@ -464,7 +526,9 @@ export async function runScorecardForPhone(ctx: ScorecardRunContext): Promise<{
 }> {
   ctx = {
     ...ctx,
-    chunkFingerprint: ctx.chunkFingerprint ?? (await computeChunkFingerprint(ctx.db, ctx.phoneId)),
+    chunkFingerprint:
+      ctx.chunkFingerprint ??
+      (await computeScorecardFingerprint(ctx.db, ctx.phoneId, currentScorer())),
   };
   const rows = await ctx.db.select().from(aspectDefinitions);
   const latest = latestAspectDefinitionsByAspect(rows);

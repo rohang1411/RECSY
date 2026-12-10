@@ -162,6 +162,13 @@
       "when": 1792950000000,
       "tag": "0022_clean_chunk_text",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793000000000,
+      "tag": "0023_scorer_fingerprint",
+      "breakpoints": true
     }
   ]
 }
