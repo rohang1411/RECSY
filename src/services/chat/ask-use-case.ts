@@ -232,6 +232,7 @@ export class AskQuestionUseCase {
               model: finalResult.model,
               streamed: true,
               citationRepairs: finalResult.citationRepairs,
+              unverifiedSentences: finalResult.unverifiedSentences ?? [],
               persistenceMs,
               retrievalMs: finalResult.retrieval.debug.totalMs,
               retrievalTrace: buildAskRetrievalTrace(finalResult.retrieval, finalResult.citations),

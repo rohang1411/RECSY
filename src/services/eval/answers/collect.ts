@@ -36,6 +36,8 @@ export interface AnswerRecord {
   readonly citationRepairs: number;
   readonly unsupportedClaimCount: number | null;
   readonly entailmentScore: number | null;
+  /** Sentences the user sees marked as unverified; null in records made before Plan 35 WP-23. */
+  readonly unverifiedSentenceCount?: number | null;
   readonly passages: readonly RetrievedPassage[];
   readonly error: string | null;
   readonly generatedAt: string;
@@ -80,6 +82,7 @@ export async function collectAnswer(
     citationRepairs: final?.citationRepairs ?? 0,
     unsupportedClaimCount: final?.unsupportedClaimCount ?? null,
     entailmentScore: final?.entailmentScore ?? null,
+    unverifiedSentenceCount: final?.unverifiedSentences?.length ?? null,
     passages:
       final?.retrieval.chunks.map((c) => ({
         chunkId: c.chunkId,

@@ -325,6 +325,7 @@ function cmdReport() {
   out(`adversarial declined   ${fmtP(summary.adversarialDeclineRate)}`);
   out(`phantom citation       ${fmtP(summary.phantomCitationAnswers)}  (answers with one)`);
   out(`unsupported numbers    ${fmtP(summary.unsupportedNumberAnswers)}  (answers with one)`);
+  out(`unverified marker      ${fmtP(summary.markedAnswers)}  (answers with one)`);
   out(`shown differs final    ${fmtP(summary.shownDiffersFromFinal)}`);
   if (summary.citationCoverage)
     out(
@@ -380,6 +381,7 @@ function cmdReport() {
     add('adversarial-decline-rate', summary.adversarialDeclineRate);
     add('phantom-citation-answers', summary.phantomCitationAnswers);
     add('unsupported-number-answers', summary.unsupportedNumberAnswers);
+    add('unverified-marker-answers', summary.markedAnswers);
     add('shown-differs-final', summary.shownDiffersFromFinal);
     if (summary.citationCoverage)
       metrics['citation-coverage'] = {

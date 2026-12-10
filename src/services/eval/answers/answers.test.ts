@@ -87,6 +87,19 @@ describe('collectAnswer', () => {
     expect(r.error).toBeNull();
   });
 
+  it('records how many sentences carried the unverified marker', async () => {
+    const r = await collectAnswer(
+      { queryId: 'q1', phoneSlug: 'p' },
+      stream([
+        { type: 'delta', text: 'Hi.' },
+        final('Hi.', { unverifiedSentences: ['Hi.', 'There.'] }),
+      ]),
+    );
+    expect(r.unverifiedSentenceCount).toBe(2);
+    const old = await collectAnswer({ queryId: 'q2', phoneSlug: 'p' }, stream([final('Hi.')]));
+    expect(old.unverifiedSentenceCount).toBeNull();
+  });
+
   it('turns a failing stream into an error record and keeps what was shown', async () => {
     const r = await collectAnswer(
       { queryId: 'q1', phoneSlug: 'p' },
@@ -176,6 +189,21 @@ describe('summarizeAnswers', () => {
     expect(s.adversarialDeclineRate).toMatchObject({ successes: 1, n: 1 });
     expect(s.answers).toBe(7);
     expect(s.errors).toBe(1);
+  });
+
+  it('counts answers with an unverified marker and leaves out records that predate it', () => {
+    const cited = `Fine [c:${A}].`;
+    const s = summarizeAnswers(
+      [
+        mk('a1', cited, { unverifiedSentenceCount: 1 }),
+        mk('a2', cited, { unverifiedSentenceCount: 0 }),
+        mk('a3', cited, { unverifiedSentenceCount: null }),
+        mk('u1', 'Not in the sources.', { unverifiedSentenceCount: 0 }),
+      ],
+      kinds,
+    );
+    // a3 has no marker data and u1 declined: only a1 and a2 are counted.
+    expect(s.markedAnswers).toMatchObject({ successes: 1, n: 2 });
   });
 
   it('computes first-delta percentiles and leaves empty groups undefined', () => {

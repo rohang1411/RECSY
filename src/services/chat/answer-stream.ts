@@ -27,7 +27,8 @@ import {
 import { CitationStreamGuard } from './citation-stream-guard';
 import { buildCitationUrl, resolveCitations, type ResolvedCitation } from './citations';
 import { evaluateRetrievalConfidence } from './crag-gate';
-import { verifyGeneratedAnswerEntailment } from './nli-gate';
+import { checkAnswerConsistency } from './consistency-check';
+import { checkAnswerSupport } from './support-check';
 
 export type QnaStreamEvent =
   | { type: 'status'; stage: 'retrieving' | 'generating' }
@@ -35,6 +36,21 @@ export type QnaStreamEvent =
   | { type: 'citation'; citation: ResolvedCitation }
   | { type: 'delta'; text: string }
   | { type: 'final'; result: PhoneQnaResult & { streamed: true; citationRepairs: number } };
+
+/**
+ * Runs the streaming pipeline to the end and returns its final result, with the text exactly as a user sees it.
+ *
+ * Offline callers (eval runners, the MCP server) use this instead of the buffered `runPhoneQna`, which strips
+ * citation tags the consistency check rejects and so looks better than what the streaming path shows (Plan 35 WP-23).
+ */
+export async function runPhoneQnaCollected(input: PhoneQnaInput): Promise<PhoneQnaResult> {
+  let final: PhoneQnaResult | null = null;
+  for await (const ev of runPhoneQnaStream(input)) {
+    if (ev.type === 'final') final = ev.result;
+  }
+  if (!final) throw new IntegrationError('answer stream ended without a final result');
+  return final;
+}
 
 export const ASK_STREAM_DEADLINES = {
   firstDeltaFastMs: 15_000,
@@ -340,26 +356,39 @@ export async function* runPhoneQnaStream(
   const model = finishModel ?? env.LLM_CHAT_MODEL;
   const citationRepairs = guard.stats.strippedTags;
 
-  // Post-stream sentence NLI evaluation (Plan 32 WP-08)
+  // Post-stream consistency check (Plan 32 WP-08, renamed in Plan 35 WP-23)
   const nliResult = timer
     ? await timer.time('nliVerify', async () =>
-        verifyGeneratedAnswerEntailment(
+        checkAnswerConsistency(
           guard.emitted,
           retrieval.chunks.map((c) => ({ chunkId: c.chunkId, text: c.text })),
         ),
       )
-    : verifyGeneratedAnswerEntailment(
+    : checkAnswerConsistency(
         guard.emitted,
         retrieval.chunks.map((c) => ({ chunkId: c.chunkId, text: c.text })),
       );
 
   const totalUnsupportedClaims = citationRepairs + nliResult.unsupportedClaims;
 
-  if (citationRepairs > 0 || nliResult.unsupportedClaims > 0) {
+  // The sentences are already on the user's screen, so flagged ones get a visible marker instead of being stripped.
+  const supportResult = await checkAnswerSupport(
+    llm,
+    guard.emitted,
+    retrieval.chunks.map((c) => ({ chunkId: c.chunkId, text: c.text })),
+    { signal },
+  );
+  const unverifiedSentences = [
+    ...new Set([...nliResult.flaggedSentences, ...supportResult.flagged].map((f) => f.sentence)),
+  ];
+
+  if (citationRepairs > 0 || nliResult.unsupportedClaims > 0 || unverifiedSentences.length > 0) {
     log.warn(
       {
         citationRepairs,
         unsupportedClaims: nliResult.unsupportedClaims,
+        unverifiedSentences: unverifiedSentences.length,
+        supportChecked: supportResult.checked,
         entailmentScore: nliResult.entailmentScore,
         phoneId,
       },
@@ -394,6 +423,7 @@ export async function* runPhoneQnaStream(
       isAbstention: false,
       entailmentScore: nliResult.entailmentScore,
       unsupportedClaimCount: totalUnsupportedClaims,
+      unverifiedSentences,
       streamed: true,
       citationRepairs,
     },

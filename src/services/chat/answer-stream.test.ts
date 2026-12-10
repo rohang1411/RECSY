@@ -367,7 +367,7 @@ describe('runPhoneQnaStream', () => {
     }
   });
 
-  it('computes truthful NLI entailment score and prevents cache poisoning on hallucination (Plan 32 WP-08)', async () => {
+  it('computes the consistency score and prevents cache poisoning on hallucination (Plan 32 WP-08)', async () => {
     const chunkId = '00000000-0000-0000-0000-000000000001';
     // Premise says 5000 mAh
     const chunk = createMockChunk(chunkId, 'The phone has a 5000 mAh battery with 45W charging.');
@@ -408,9 +408,12 @@ describe('runPhoneQnaStream', () => {
     }
 
     expect(finalResult).toBeDefined();
-    // Truthful NLI telemetry: contradiction flags unsupported claim and reduces score
+    // A number that contradicts the cited chunk flags the claim and reduces the score
     expect(finalResult?.unsupportedClaimCount).toBeGreaterThan(0);
     expect(finalResult?.entailmentScore).toBeLessThan(0.5);
+    // The sentence was already streamed, so it is reported for the inline marker instead of being removed
+    expect(finalResult?.unverifiedSentences).toEqual(['The phone features a 7000 mAh battery .']);
+    expect(finalResult?.text).toContain(`[c:${chunkId}]`);
     // Crucial invariant: never poison cache with hallucinated answer
     expect(storeChat).not.toHaveBeenCalled();
   });
