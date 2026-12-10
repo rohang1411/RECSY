@@ -173,6 +173,16 @@ The verifier reads the same catalog as the ranker, so it guards the filter path 
 
 Not built yet: the blinded pairwise preference comparison (that needs rater time), and a nugget-level check of the answers.
 
-### Run records
+## Run records
 
 Harnesses write the public summary with `writeRunRecord` (`src/services/eval/run-record.ts`): counts, metric values with a confidence interval (or an explicit `ci95: null` when not computed), hashes, model IDs and call counts. The schema has no free-text fields, so query and answer text cannot reach `eval-runs/`; raw outputs go to the private store. A run record is never overwritten.
+
+## Scorecard validity (Plan 35 WP-14)
+
+The aspect scorecard (seven 1-10 scores per phone) has never been checked for noise or against measurable quantities. `pnpm eval:scorecard` measures that before anyone changes it. It needs `DATABASE_URL`; `repeat` also needs a Gemini key.
+
+1. `pnpm eval:scorecard sample --name=<label>` picks 20 active phones with all seven aspects, spread over four price segments (under 300, 300-600, 600-1000 and 1000 plus USD), with a seed. It stores their catalog anchors (battery capacity, peak brightness, wired charging power).
+2. `pnpm eval:scorecard repeat --name=<label> --runs=3` reruns the production scorecard agent with `force` and snapshots the rows after each run (20 x 7 x 3 = 420 extraction calls at the measured 5 per minute per model, so plan for it). It overwrites the stored scores of those 20 phones with the last run, as a normal refresh does. For a second model, set another `LLM_CHAT_MODEL` and run `repeat --label-prefix=b`.
+3. `pnpm eval:scorecard report --name=<label> [--compare=b] [--record]` is offline. It prints the test-retest SD per aspect, the share of same-segment phone pairs whose order flips between runs, Spearman agreement with the anchors, confidence calibration (does higher stated confidence go with less movement across runs), inter-model Spearman and the decision. <!-- not-a-metric -->
+
+Decision rule (from the plan): more than 20% within-segment flips, or Spearman below 0.5 against an objective anchor, starts WP-25 (pairwise Bradley-Terry scorecard). Anchors come from catalog specs, so a pass means the score moves with a measurable quantity, not that it matches battery life in use. Not measured yet: the numbers above have not been produced in any session; no figure is claimed. <!-- not-a-metric -->
