@@ -380,6 +380,12 @@ export const chunks = pgTable(
     tokens: integer('tokens').notNull(),
     embedding: vector('embedding', { dimensions: 768 }).notNull(),
     embeddingModel: text('embedding_model').notNull().default('text-embedding-004'),
+    /**
+     * How the vector was made (Plan 35 WP-20): `ctx-template-v1` embeds the template preamble plus `raw_excerpt`;
+     * `legacy-raw` embeds the excerpt alone and is re-embedded by `pnpm ingest:reembed`. `text` is always the
+     * raw excerpt, so prompts, citations, FTS and the numeric check never see the preamble.
+     */
+    embeddingVersion: text('embedding_version').notNull().default('ctx-template-v1'),
     rawExcerpt: text('raw_excerpt'),
     contextualPreamble: text('contextual_preamble'),
     metadata: jsonb('metadata').notNull().$type<Record<string, unknown>>().default({}),
@@ -401,6 +407,9 @@ export const chunks = pgTable(
       .on(t.phoneId)
       .where(sql`${t.status} = 'active'`),
     index('chunks_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
+    index('chunks_embedding_version_idx')
+      .on(t.embeddingVersion)
+      .where(sql`${t.embeddingVersion} <> 'ctx-template-v1'`),
   ],
 );
 

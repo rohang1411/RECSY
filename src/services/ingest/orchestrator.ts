@@ -36,7 +36,11 @@ import type { AliasMatch, AliasRow } from './agents/alias-match';
 import { matchAliases } from './agents/alias-match';
 import { CuratorAgent, type CuratorDecisionOptions } from './agents/curator';
 import { DisambiguatorAgent } from './agents/disambiguator';
-import { buildContextualizedChunk, type ContextualChunkHeader } from './chunking';
+import {
+  buildContextualizedChunk,
+  CHUNK_EMBEDDING_VERSION,
+  type ContextualChunkHeader,
+} from './chunking';
 import { classifyIngestError, computeRetryAfter } from './error-classify';
 import { ChunkEmbedder, type EmbedderOptions } from './embedder';
 import type {
@@ -157,13 +161,19 @@ export class IngestOrchestrator {
   private async findReusableChunks(
     sourceId: string | undefined,
     phoneId: string,
-    candidates: readonly { text: string; rawExcerpt: string }[],
+    candidates: readonly { embeddingText: string; rawExcerpt: string }[],
   ): Promise<Set<number>> {
     const reusable = new Set<number>();
     if (!sourceId) return reusable;
     try {
       const rows = await this.opts.db
-        .select({ contentHash: chunks.contentHash, text: chunks.text, status: chunks.status })
+        .select({
+          contentHash: chunks.contentHash,
+          rawExcerpt: chunks.rawExcerpt,
+          contextualPreamble: chunks.contextualPreamble,
+          embeddingVersion: chunks.embeddingVersion,
+          status: chunks.status,
+        })
         .from(chunks)
         .where(and(eq(chunks.sourceId, sourceId), eq(chunks.phoneId, phoneId)));
       if (!Array.isArray(rows)) return reusable;
@@ -174,10 +184,15 @@ export class IngestOrchestrator {
       const stored = new Map(
         rows
           .filter((r) => r.contentHash && r.status !== 'retired')
-          .map((r) => [r.contentHash, r.text]),
+          .map((r) => [
+            r.contentHash,
+            r.embeddingVersion === CHUNK_EMBEDDING_VERSION
+              ? `${r.contextualPreamble ?? ''}\n${r.rawExcerpt ?? ''}`.trim()
+              : null,
+          ]),
       );
       hashes.forEach((h, i) => {
-        if (stored.get(h) === candidates[i]!.text) reusable.add(i);
+        if (stored.get(h) === candidates[i]!.embeddingText) reusable.add(i);
       });
     } catch {
       reusable.clear();
@@ -359,12 +374,14 @@ export class IngestOrchestrator {
                 sourceId: existingSource.id,
                 phoneId: phone.id,
                 chunkIndex: pc.chunkIndex,
-                text: `[COMPARISON EXCERPT: Symmetrical Link for ${phone.slug}]\n${pc.text}`,
+                text: pc.rawExcerpt ?? pc.text,
                 rawExcerpt: pc.rawExcerpt ?? pc.text,
+                contextualPreamble: `[COMPARISON EXCERPT: Symmetrical Link for ${phone.slug}]`,
+                embeddingVersion: pc.embeddingVersion,
                 startTs: pc.startTs,
                 endTs: pc.endTs,
                 anchor: pc.anchor,
-                tokens: pc.tokens + 15,
+                tokens: pc.tokens,
                 embedding: pc.embedding,
                 embeddingModel: pc.embeddingModel,
                 metadata: {
@@ -630,9 +647,11 @@ export class IngestOrchestrator {
             rc.text,
             header,
           );
+          // Plan 35 WP-20: `text` stays the raw excerpt; the preamble only enters the embedding input.
           return {
             ...rc,
-            text: contextualChunkText,
+            text: rawExcerpt,
+            embeddingText: contextualChunkText,
             rawExcerpt,
             contextualPreamble: preamble,
           };
@@ -650,7 +669,7 @@ export class IngestOrchestrator {
         let embeddings: Array<number[] | null>;
         try {
           const toEmbed = contextualizedChunks.filter((_, i) => !reusable.has(i));
-          const embedResult = await this.embedder.embedAll(toEmbed.map((c) => c.text));
+          const embedResult = await this.embedder.embedAll(toEmbed.map((c) => c.embeddingText));
           embeddingModel = embedResult.model;
           let next = 0;
           embeddings = contextualizedChunks.map((_, i) =>
