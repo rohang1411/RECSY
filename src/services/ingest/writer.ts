@@ -22,6 +22,7 @@ import { logger } from '@/services/logger';
 
 import type { getDb } from '../db/client';
 import { matchAliases, type AliasRow } from './agents/alias-match';
+import { CHUNK_EMBEDDING_VERSION } from './chunking';
 import { classifyIngestError, computeRetryAfter } from './error-classify';
 import { chunkContentHashes } from './hashing';
 import type { IngestErrorCode, IngestStage, RawChunk, RawSource, SourceType } from './types';
@@ -346,9 +347,10 @@ export class IngestionWriter {
             sourceId,
             phoneId,
             chunkIndex: pc.raw.chunkIndex,
-            text: pc.raw.text,
+            text: pc.raw.rawExcerpt ?? pc.raw.text,
             rawExcerpt: pc.raw.rawExcerpt ?? pc.raw.text,
             contextualPreamble: pc.raw.contextualPreamble ?? null,
+            embeddingVersion: CHUNK_EMBEDDING_VERSION,
             startTs: pc.raw.startTs ?? null,
             endTs: pc.raw.endTs ?? null,
             anchor: pc.raw.anchor ?? null,
@@ -377,13 +379,14 @@ export class IngestionWriter {
                     sourceId,
                     phoneId: sec.phoneId,
                     chunkIndex: pc.raw.chunkIndex,
-                    text: `[COMPARISON EXCERPT: Comparing ${primarySlug} vs Secondary Reference]\n${pc.raw.text}`,
+                    text: pc.raw.rawExcerpt ?? pc.raw.text,
                     rawExcerpt: pc.raw.rawExcerpt ?? pc.raw.text,
+                    embeddingVersion: CHUNK_EMBEDDING_VERSION,
                     contextualPreamble: `[COMPARISON EXCERPT: Comparing ${primarySlug} vs Secondary Reference]`,
                     startTs: pc.raw.startTs ?? null,
                     endTs: pc.raw.endTs ?? null,
                     anchor: pc.raw.anchor ?? null,
-                    tokens: pc.raw.tokens + 15,
+                    tokens: pc.raw.tokens,
                     embedding: pc.embedding ? [...pc.embedding] : EMBEDDING_REUSE, // Reuses the precomputed vector; 0 extra LLM calls.
                     embeddingModel,
                     metadata: {

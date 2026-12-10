@@ -84,7 +84,7 @@ export class FtsSearch implements Retriever {
       SELECT c.id                                            AS chunk_id,
              c.source_id                                     AS source_id,
              c.text                                          AS chunk_text,
-             ts_rank_cd(c.text_tsv, q.query)                 AS rank,
+             ts_rank_cd(c.text_tsv || setweight(to_tsvector('english', coalesce(s.title, '')), 'B'), q.query) AS rank,
              c.start_ts                                      AS start_ts,
              c.anchor                                        AS anchor,
              c.metadata                                      AS metadata,

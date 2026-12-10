@@ -175,6 +175,9 @@ export interface ContextualChunkHeader {
   readonly temporalOffset?: string;
 }
 
+/** Version tag stored in `chunks.embedding_version` for vectors made from preamble plus raw excerpt. */
+export const CHUNK_EMBEDDING_VERSION = 'ctx-template-v1';
+
 export function formatContextualPreamble(header: ContextualChunkHeader): string {
   return [
     `[TARGET PHONE: ${header.phoneBrand} ${header.phoneModel}]`,
@@ -195,4 +198,55 @@ export function buildContextualizedChunk(
   const preamble = formatContextualPreamble(header);
   const contextualChunkText = `${preamble}\n${rawExcerpt}`.trim();
   return { contextualChunkText, rawExcerpt, preamble };
+}
+
+/**
+ * Remove a stored template preamble from chunk text written before Plan 35 WP-20, for rows that have no
+ * `raw_excerpt`. Text without the `[TARGET PHONE: ...]` header is returned unchanged.
+ */
+export function stripLegacyPreamble(text: string): string {
+  if (!text.startsWith('[TARGET PHONE:')) return text;
+  const sep = text.indexOf('\n---\n');
+  if (sep === -1) return text;
+  return text.slice(sep + '\n---\n'.length).trim();
+}
+
+/** What `pnpm ingest:reembed` needs to rebuild one chunk's embedding input. */
+export interface ReembedRow {
+  readonly text: string;
+  readonly rawExcerpt: string | null;
+  readonly contextualPreamble: string | null;
+  readonly startTs: number | null;
+  readonly phoneBrand: string;
+  readonly phoneModel: string;
+  readonly sourceAuthor: string | null;
+  readonly sourceChannel: string | null;
+  readonly sourceType: string;
+  readonly sourceTitle: string;
+}
+
+/**
+ * The raw excerpt, the preamble and the embedding input for a chunk. A stored preamble is kept as it is (so a
+ * chunk that already has one only changes version); a missing one is rebuilt from the phone and source.
+ */
+export function buildReembedInput(row: ReembedRow): {
+  rawExcerpt: string;
+  preamble: string;
+  embeddingText: string;
+} {
+  const rawExcerpt = (row.rawExcerpt ?? stripLegacyPreamble(row.text)).trim();
+  const preamble =
+    row.contextualPreamble ??
+    formatContextualPreamble({
+      phoneBrand: row.phoneBrand,
+      phoneModel: row.phoneModel,
+      sourceCreator: row.sourceAuthor ?? row.sourceChannel ?? 'Reviewer',
+      sourceType: row.sourceType,
+      primarySubject: row.sourceTitle,
+      temporalOffset:
+        row.startTs != null
+          ? `${Math.floor(row.startTs / 60)}:${String(row.startTs % 60).padStart(2, '0')}`
+          : undefined,
+    });
+  return { rawExcerpt, preamble, embeddingText: `${preamble}\n${rawExcerpt}`.trim() };
 }
