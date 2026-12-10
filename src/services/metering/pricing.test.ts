@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MODEL_PRICING_MAP, estimateQueryCostMicros } from './pricing';
-import { TIER_MODEL_POOLS } from '@/services/llm/gateway/task-profiles';
+import { DEFAULT_TIER_MODEL_POOLS } from '@/services/llm/gateway/task-profiles';
 
 describe('Metering Pricing Model Map', () => {
-  it('covers all models in TIER_MODEL_POOLS', () => {
-    for (const [tier, candidates] of Object.entries(TIER_MODEL_POOLS)) {
+  it('covers all models in DEFAULT_TIER_MODEL_POOLS', () => {
+    for (const [tier, candidates] of Object.entries(DEFAULT_TIER_MODEL_POOLS)) {
       for (const candidate of candidates) {
         expect(
           MODEL_PRICING_MAP[candidate.model],

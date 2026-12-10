@@ -2,7 +2,12 @@ import type { ChatMessage, ExecutionTier, LlmUsageContext, TaskClass } from '../
 import type { CircuitBreakerRegistry } from './circuit-breaker';
 import type { MultiProviderQuotaGovernor } from './quota-governor';
 import type { KeyPoolRegistry } from '../keys/key-pool';
-import { type ModelCandidate, resolveTaskClass, TIER_MODEL_POOLS } from './task-profiles';
+import {
+  DEFAULT_TIER_MODEL_POOLS,
+  type ModelCandidate,
+  resolveTaskClass,
+  tierModelPool,
+} from './task-profiles';
 
 export interface ComplexityAnalysis {
   readonly score: number;
@@ -177,7 +182,7 @@ export class ModelRouter {
 
     const byokProvider = params.usageContext?.userByokProvider ?? 'gemini';
 
-    const pool = TIER_MODEL_POOLS[targetTier];
+    const pool = tierModelPool(targetTier);
     const candidateCollector: ModelCandidate[] = [];
 
     // Helper to evaluate if a candidate is fully viable
@@ -240,7 +245,7 @@ export class ModelRouter {
             : ['fast', 'reasoning'];
 
       for (const tier of tierOrder) {
-        for (const candidate of TIER_MODEL_POOLS[tier]) {
+        for (const candidate of tierModelPool(tier)) {
           if (isCandidateViable(candidate, true)) {
             candidateCollector.push(candidate);
           }
@@ -252,7 +257,7 @@ export class ModelRouter {
     // Tertiary Pass: Any configured provider fitting context window (even if breaker open)
     if (!isByok && candidateCollector.length === 0) {
       for (const tier of ['balanced', 'fast', 'reasoning'] as const) {
-        for (const candidate of TIER_MODEL_POOLS[tier]) {
+        for (const candidate of tierModelPool(tier)) {
           if (isCandidateViable(candidate, false)) {
             candidateCollector.push(candidate);
           }
@@ -287,7 +292,9 @@ export class ModelRouter {
 
     // Ultimate Safety Net: If keyPool has no keys at all (unit test or unconfigured environment)
     if (candidateCollector.length === 0) {
-      candidateCollector.push(TIER_MODEL_POOLS.balanced[0]!);
+      candidateCollector.push(
+        tierModelPool('balanced')[0] ?? DEFAULT_TIER_MODEL_POOLS.balanced[0]!,
+      );
     }
 
     // Deduplicate candidates while preserving priority order

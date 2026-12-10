@@ -44,7 +44,11 @@ describe('ModelGatewayProvider', () => {
       schema: mockSchema,
       schemaName: 'TestPhoneSpec',
       taskClass: 'EXTRACTION',
-      usageContext: { area: 'Catalog enrichment', feature: 'Spec extraction' },
+      usageContext: {
+        area: 'Catalog enrichment',
+        feature: 'Spec extraction',
+        taskClass: 'EXTRACTION',
+      },
     });
 
     expect(result.value).toEqual({ brand: 'Google', battery: 5000 });
@@ -68,7 +72,11 @@ describe('ModelGatewayProvider', () => {
       model: 'default',
       messages: [{ role: 'user', content: 'How is the battery?' }],
       taskClass: 'GROUNDED_SYNTHESIS',
-      usageContext: { area: 'Phone Q&A', feature: 'Grounded answer' },
+      usageContext: {
+        area: 'Phone Q&A',
+        feature: 'Grounded answer',
+        taskClass: 'GROUNDED_SYNTHESIS',
+      },
     });
 
     expect(result.text).toContain('The Pixel 9 has excellent battery life');
@@ -100,7 +108,11 @@ describe('ModelGatewayProvider', () => {
       model: 'default',
       messages: [{ role: 'user', content: 'Specs for Pixel' }],
       taskClass: 'GROUNDED_SYNTHESIS',
-      usageContext: { area: 'Phone Q&A', feature: 'Grounded answer' },
+      usageContext: {
+        area: 'Phone Q&A',
+        feature: 'Grounded answer',
+        taskClass: 'GROUNDED_SYNTHESIS',
+      },
     });
 
     expect(usageSpy).toHaveBeenCalledTimes(1);

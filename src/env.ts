@@ -65,6 +65,14 @@ export const env = createEnv({
       .string()
       .default('true')
       .transform((v) => v.toLowerCase() !== 'false'),
+    /**
+     * Plan 35 WP-30. 'false' removes preview models (ids containing `preview` or `exp`) from every routing pool.
+     * Default true while the pools still name a preview model: pin a stable id in LLM_BALANCED_MODEL first.
+     */
+    LLM_ALLOW_PREVIEW_MODELS: z
+      .string()
+      .default('true')
+      .transform((v) => v.toLowerCase() !== 'false'),
     LLM_FAST_MODEL: z.string().default('llama-3.1-8b-instant'),
     LLM_BALANCED_MODEL: z.string().default('gemini-3-flash-preview'),
     LLM_CHAT_MODEL: z.string().default('gemini-3-flash-preview'),
@@ -269,6 +277,7 @@ export const env = createEnv({
     GITHUB_PAT: process.env.GITHUB_PAT,
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
     LLM_ROUTER_ENABLED: process.env.LLM_ROUTER_ENABLED ?? 'true',
+    LLM_ALLOW_PREVIEW_MODELS: process.env.LLM_ALLOW_PREVIEW_MODELS ?? 'true',
     LLM_FAST_MODEL: process.env.LLM_FAST_MODEL ?? 'llama-3.1-8b-instant',
     LLM_BALANCED_MODEL: process.env.LLM_BALANCED_MODEL ?? 'gemini-3-flash-preview',
     LLM_CHAT_MODEL: process.env.LLM_CHAT_MODEL ?? 'gemini-3-flash-preview',

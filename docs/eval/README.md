@@ -262,3 +262,16 @@ pnpm sources:audit dates [--fetch] [--limit=200]
 ```
 
 Add `--apply` to write the flags. `--fetch` re-reads undated articles through the polite HTTP layer (robots.txt and per-host rate limits). To undo one flag by hand set `metadata.quarantineCleared` on the chunk. WP-35 schedules the dry runs nightly.
+
+## One gateway, declared tasks, pinned models (Plan 35 WP-30)
+
+- **One routing layer.** The unused `ModelGateway` (`llm/model-gateway.ts`) is deleted. `ModelGatewayProvider` in `src/services/llm/gateway/` is the only router.
+- **Tasks are declared.** A chat or structured call that carries a `usageContext` must set `taskClass` in it (`ChatUsageContext`, enforced by the type checker). The router no longer infers the class from words in `area`, `feature` or `source`, so renaming a usage label cannot change which model answers. The one call that had no class (`session-title-llm`) now declares `GROUNDED_SYNTHESIS`, the route it already took.
+- **Models come from configuration.** `LLM_BALANCED_MODEL` and `LLM_REASONING_MODEL` set the Gemini ids in the routing pools. `LLM_ALLOW_PREVIEW_MODELS=false` removes every preview or experimental id from the pools.
+- **Route changes are visible.** `src/services/llm/gateway/route-table.test.ts` snapshots the pools and the task-to-tier map in `fixtures/llm/route-table.snap.json`. It detects a change; it does not measure quality. Before updating the snapshot, rerun the answer eval for the changed route and cite the run.
+
+Not done here, because it needs your key and your quota:
+
+1. The default Gemini id is still `gemini-3-flash-preview`, because that is the model whose free-tier limit you measured. Google's model list now shows stable Flash ids (for example `gemini-3.6-flash`, `gemini-3.8-flash`). Probe one with `pnpm eval:quota --provider=gemini --models=<id>`; if the free tier serves it at a usable rate, set `LLM_BALANCED_MODEL=<id>` and `LLM_ALLOW_PREVIEW_MODELS=false`, then run `pnpm eval:answers generate` and `judge` and compare with the preview run.
+2. `LLM_REASONING_MODEL` defaults to `gemini-2.5-pro`, which Google lists as deprecated and routes to a replacement. Pin the replacement id the same way.
+3. The `fast` pool starts with `llama-3.1-8b-instant`, so requirement extraction (`EXTRACTION`) runs on it first. No run compares that with Gemini on this task. Compare with `pnpm eval:recommender extract generate` and `report`, once with the Groq model first and once with a Gemini id in `LLM_BALANCED_MODEL` and the `EXTRACTION` class moved to the balanced tier.

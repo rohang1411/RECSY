@@ -238,12 +238,12 @@ describe('CachedLlmProvider — structured schema revalidation', () => {
 
       const keyFast = buildCacheKey({
         ...base,
-        usageContext: { area: 'chat', userMode: 'fast' },
+        usageContext: { area: 'chat', taskClass: 'GROUNDED_SYNTHESIS', userMode: 'fast' },
       });
 
       const keyDeep = buildCacheKey({
         ...base,
-        usageContext: { area: 'chat', userMode: 'deep' },
+        usageContext: { area: 'chat', taskClass: 'GROUNDED_SYNTHESIS', userMode: 'deep' },
       });
 
       expect(keyFast).not.toBe(keyDeep);
@@ -274,6 +274,7 @@ describe('CachedLlmProvider — structured schema revalidation', () => {
         ...base,
         usageContext: {
           area: 'chat',
+          taskClass: 'GROUNDED_SYNTHESIS',
           userByokProvider: 'groq',
           userByokKey: 'super-secret-key-1',
         },
@@ -283,6 +284,7 @@ describe('CachedLlmProvider — structured schema revalidation', () => {
         ...base,
         usageContext: {
           area: 'chat',
+          taskClass: 'GROUNDED_SYNTHESIS',
           userByokProvider: 'gemini',
           userByokKey: 'super-secret-key-1',
         },
@@ -292,6 +294,7 @@ describe('CachedLlmProvider — structured schema revalidation', () => {
         ...base,
         usageContext: {
           area: 'chat',
+          taskClass: 'GROUNDED_SYNTHESIS',
           userByokProvider: 'groq',
           userByokKey: 'different-secret-key-2',
         },
