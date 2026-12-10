@@ -10,7 +10,7 @@ import type { AppDb } from '@/services/db/client';
 import { phones } from '@/services/db/schema';
 import type { LlmProvider } from '@/services/llm/types';
 import { createHybridRetriever } from '@/services/retrieval/factory';
-import { runPhoneQna } from '@/services/chat/answer';
+import { runPhoneQnaCollected } from '@/services/chat/answer-stream';
 import { evaluateCitationLexicalProxy } from '../metrics/alce';
 import { evaluateAnswerHeuristics } from '../metrics/supported-answers';
 import { computeStatisticalSummary } from '../metrics/statistics';
@@ -87,7 +87,7 @@ export async function runRagAlceBenchmark(options: RagRunnerOptions): Promise<Ra
 
     try {
       // Generate answer via phone Q&A pipeline (which executes retrieval internally)
-      const qnaResult = await runPhoneQna({
+      const qnaResult = await runPhoneQnaCollected({
         phoneId: phone.id,
         query: fixture.query,
         retriever,

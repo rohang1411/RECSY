@@ -123,6 +123,14 @@ export const env = createEnv({
       .string()
       .default('false')
       .transform((v) => v.toLowerCase() === 'true'),
+    /**
+     * When true, one batched model call checks each cited sentence against its source after streaming and
+     * the UI marks sentences it could not verify (Plan 35 WP-23). Costs one extra fast-model call per answer.
+     */
+    ANSWER_SUPPORT_CHECK: z
+      .string()
+      .default('false')
+      .transform((v) => v.toLowerCase() === 'true'),
     INTERNAL_DASHBOARD_ENABLED: z
       .string()
       .default('false')
@@ -285,6 +293,7 @@ export const env = createEnv({
     REDDIT_CLIENT_SECRET: process.env.REDDIT_CLIENT_SECRET,
     RETRIEVAL_LLM_RERANK: process.env.RETRIEVAL_LLM_RERANK ?? 'false',
     RETRIEVAL_FTS_REWRITE: process.env.RETRIEVAL_FTS_REWRITE ?? 'false',
+    ANSWER_SUPPORT_CHECK: process.env.ANSWER_SUPPORT_CHECK ?? 'false',
     INTERNAL_DASHBOARD_ENABLED: process.env.INTERNAL_DASHBOARD_ENABLED ?? 'false',
     INTERNAL_EVAL_TOKEN: process.env.INTERNAL_EVAL_TOKEN,
     INTERNAL_OPERATOR_TOKEN: process.env.INTERNAL_OPERATOR_TOKEN,

@@ -1,31 +1,51 @@
 /**
- * Post-Generation NLI Entailment Gate & Sentence Verification (Plan 31 WP-06).
+ * Numeric consistency check and lexical overlap check for cited sentences (Plan 31 WP-06, renamed in Plan 35 WP-23).
  *
- * Verifies that each factual sentence bearing a citation tag [c:uuid] is genuinely
- * entailed by the premise text of the cited chunk. Flags contradiction and neutral
- * statements, strips hallucinated citations, and calculates sentence-level entailment scores.
+ * Contents: `checkSentenceConsistency`, `checkAnswerConsistency`, types `ConsistencyClass`, `SentenceConsistencyResult`,
+ * `ConsistencyCheckResult`, `FlaggedSentence`.
+ *
+ * Notes: this is not natural-language inference. For each sentence carrying a citation tag it (1) compares every
+ * number, by value and unit, with the numbers of the cited chunk (`numeric-quantities.ts`), and (2) measures how many
+ * of the sentence's content words appear in the cited chunk. A failed check strips the tag (buffered path) or
+ * flags the sentence (streaming path, which has already shown it). Real support checking, where a model reads the
+ * sentence and its sources, is `support-check.ts`. The result fields keep their old names (`entailmentScore`,
+ * `unsupportedClaims`) because they are stored in `chat_queries`; read them as consistency scores.
+ *
+ * Used by: `src/services/chat/answer.ts`, `src/services/chat/answer-stream.ts`.
  */
+
+import { stripCitationTags } from '@/lib/unverified';
 
 import { extractCitationIds } from './citations';
 import { findUnsupportedQuantities } from './numeric-quantities';
 
-export type NliClassification = 'ENTAILMENT' | 'NEUTRAL' | 'CONTRADICTION';
+export type ConsistencyClass = 'CONSISTENT' | 'WEAK' | 'CONFLICT';
 
-export interface SentenceNliResult {
+export interface SentenceConsistencyResult {
   readonly sentence: string;
   readonly chunkId: string;
-  readonly classification: NliClassification;
+  readonly classification: ConsistencyClass;
   readonly score: number;
   readonly reason?: string;
 }
 
-export interface EntailmentVerificationResult {
+/** A sentence the check could not confirm, for the inline marker. `sentence` has citation tags removed. */
+export interface FlaggedSentence {
+  readonly sentence: string;
+  readonly reason: string;
+}
+
+export interface ConsistencyCheckResult {
+  /** Sentences with at least one failed citation, without citation tags, in answer order, without duplicates. */
+  readonly flaggedSentences: readonly FlaggedSentence[];
   readonly verifiedText: string;
   readonly supportedClaims: number;
   readonly unsupportedClaims: number;
   readonly entailmentScore: number; // 0.0 to 1.0
-  readonly details: readonly SentenceNliResult[];
+  readonly details: readonly SentenceConsistencyResult[];
 }
+
+const stripTags = stripCitationTags;
 
 interface ChunkPremise {
   readonly chunkId: string;
@@ -35,10 +55,10 @@ interface ChunkPremise {
 /**
  * Evaluates sentence-level entailment against cited chunk premise.
  */
-export function verifySentenceEntailment(
+export function checkSentenceConsistency(
   sentence: string,
   premiseText: string,
-): { classification: NliClassification; score: number; reason?: string } {
+): { classification: ConsistencyClass; score: number; reason?: string } {
   const sClean = sentence.toLowerCase().trim();
   const sWithoutTags = sClean.replace(/\[c:[0-9a-f-]+\]/gi, '').trim();
   const pClean = premiseText.toLowerCase().trim();
@@ -48,7 +68,7 @@ export function verifySentenceEntailment(
   const unsupported = findUnsupportedQuantities(sWithoutTags, pClean);
   if (unsupported.length > 0) {
     return {
-      classification: 'CONTRADICTION',
+      classification: 'CONFLICT',
       score: 0.1,
       reason: `numerical_mismatch (${unsupported[0]!.raw} not found in cited source)`,
     };
@@ -80,7 +100,7 @@ export function verifySentenceEntailment(
     .filter((w) => w.length > 2 && !stopWords.has(w));
 
   if (sTokens.length === 0) {
-    return { classification: 'ENTAILMENT', score: 1.0 };
+    return { classification: 'CONSISTENT', score: 1.0 };
   }
 
   let matches = 0;
@@ -93,19 +113,19 @@ export function verifySentenceEntailment(
   const overlapRatio = matches / sTokens.length;
 
   if (overlapRatio >= 0.5) {
-    return { classification: 'ENTAILMENT', score: Math.min(1.0, 0.6 + overlapRatio * 0.4) };
+    return { classification: 'CONSISTENT', score: Math.min(1.0, 0.6 + overlapRatio * 0.4) };
   }
 
   if (overlapRatio >= 0.25) {
     return {
-      classification: 'NEUTRAL',
+      classification: 'WEAK',
       score: 0.4,
       reason: 'insufficient_premise_overlap',
     };
   }
 
   return {
-    classification: 'CONTRADICTION',
+    classification: 'CONFLICT',
     score: 0.1,
     reason: 'unrelated_premise',
   };
@@ -114,10 +134,10 @@ export function verifySentenceEntailment(
 /**
  * Runs full post-generation NLI entailment gate across all cited sentences in text.
  */
-export function verifyGeneratedAnswerEntailment(
+export function checkAnswerConsistency(
   text: string,
   chunks: readonly ChunkPremise[],
-): EntailmentVerificationResult {
+): ConsistencyCheckResult {
   const chunksById = new Map<string, string>();
   for (const c of chunks) {
     chunksById.set(c.chunkId.toLowerCase(), c.text);
@@ -125,7 +145,12 @@ export function verifyGeneratedAnswerEntailment(
 
   // Extract sentences
   const sentenceSpans = text.split(/(?<=[.!?])\s+/);
-  const details: SentenceNliResult[] = [];
+  const details: SentenceConsistencyResult[] = [];
+  const flagged = new Map<string, string>();
+  const flag = (sentence: string, reason: string) => {
+    const clean = stripTags(sentence);
+    if (clean && !flagged.has(clean)) flagged.set(clean, reason);
+  };
   let supportedClaims = 0;
   let unsupportedClaims = 0;
   let runningScoreTotal = 0;
@@ -145,10 +170,11 @@ export function verifyGeneratedAnswerEntailment(
       if (!premise) {
         // Tag references non-existent chunk in context
         unsupportedClaims++;
+        flag(sent, 'phantom_chunk_id');
         details.push({
           sentence: sent,
           chunkId: id,
-          classification: 'CONTRADICTION',
+          classification: 'CONFLICT',
           score: 0.0,
           reason: 'phantom_chunk_id',
         });
@@ -157,13 +183,14 @@ export function verifyGeneratedAnswerEntailment(
         continue;
       }
 
-      const res = verifySentenceEntailment(sent, premise);
+      const res = checkSentenceConsistency(sent, premise);
       runningScoreTotal += res.score;
 
-      if (res.classification === 'ENTAILMENT') {
+      if (res.classification === 'CONSISTENT') {
         supportedClaims++;
       } else {
         unsupportedClaims++;
+        flag(sent, res.reason ?? 'inconsistent');
         // Strip unentailed citation
         verifiedText = verifiedText.replace(new RegExp(`\\[c:${id}\\]`, 'gi'), '');
       }
@@ -187,6 +214,7 @@ export function verifyGeneratedAnswerEntailment(
       : 1.0;
 
   return {
+    flaggedSentences: [...flagged].map(([sentence, reason]) => ({ sentence, reason })),
     verifiedText,
     supportedClaims,
     unsupportedClaims,

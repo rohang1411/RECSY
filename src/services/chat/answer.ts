@@ -40,7 +40,7 @@ import type { RetrievalOptions, RetrievalResult } from '@/services/retrieval/typ
 import { resolveCitations, validateCitationTags } from './citations';
 import type { ResolvedCitation } from './citations';
 import { evaluateRetrievalConfidence } from './crag-gate';
-import { verifyGeneratedAnswerEntailment } from './nli-gate';
+import { checkAnswerConsistency } from './consistency-check';
 
 export interface PhoneQnaInput {
   readonly phoneId: string;
@@ -96,6 +96,11 @@ export interface PhoneQnaResult {
   readonly abstentionReason?: string;
   readonly entailmentScore?: number;
   readonly unsupportedClaimCount?: number;
+  /**
+   * Sentences (citation tags removed) the streaming path showed but could not confirm against their source,
+   * from the consistency check and, when enabled, the support check. The UI marks them. Plan 35 WP-23.
+   */
+  readonly unverifiedSentences?: readonly string[];
 }
 
 export function sanitizeExcerpt(text: string): string {
@@ -395,8 +400,8 @@ export async function runPhoneQna(input: PhoneQnaInput): Promise<PhoneQnaResult>
     });
   }
 
-  // Post-generation NLI Entailment Gate (Plan 31 WP-06)
-  const nliResult = verifyGeneratedAnswerEntailment(
+  // Post-generation consistency check: numbers and word overlap with the cited chunk (Plan 31 WP-06, renamed in Plan 35 WP-23)
+  const nliResult = checkAnswerConsistency(
     text,
     retrieval.chunks.map((c) => ({ chunkId: c.chunkId, text: c.text })),
   );

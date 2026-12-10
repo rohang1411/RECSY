@@ -40,6 +40,8 @@ export interface AnswerAnalysis {
   readonly sentencesWithUnsupportedNumbers: number;
   readonly numericSentences: number;
   readonly shownDiffersFromFinal: boolean;
+  /** Sentences shown with the unverified marker; null when the record predates the marker. */
+  readonly unverifiedSentences: number | null;
   readonly firstDeltaMs: number | null;
 }
 
@@ -75,6 +77,7 @@ export function analyzeAnswer(r: AnswerRecord): AnswerAnalysis {
     sentencesWithUnsupportedNumbers: badNumeric,
     numericSentences,
     shownDiffersFromFinal: r.finalText !== null && r.finalText !== r.shownText,
+    unverifiedSentences: r.unverifiedSentenceCount ?? null,
     firstDeltaMs: r.firstDeltaMs,
   };
 }
@@ -105,6 +108,8 @@ export interface AnswerSummary {
   /** Answers (not declined) with at least one sentence whose numbers are missing from its passages. */
   readonly unsupportedNumberAnswers: Proportion;
   readonly shownDiffersFromFinal: Proportion;
+  /** Answers (not declined) that carry at least one unverified marker; records without the field are left out. */
+  readonly markedAnswers: Proportion;
   readonly citationCoverage: Aggregate | null;
   readonly firstDeltaMs: { p50: number; p95: number; n: number } | null;
 }
@@ -130,6 +135,7 @@ export function summarizeAnswers(
   const coverage: UnitScore[] = answered
     .filter((a) => a.citationCoverage !== null)
     .map((a) => ({ unitId: a.queryId, values: { coverage: a.citationCoverage } }));
+  const markable = answered.filter((a) => a.unverifiedSentences !== null);
   const delays = ok.map((a) => a.firstDeltaMs).filter((x): x is number => x !== null);
   return {
     answers: analyses.length,
@@ -156,6 +162,10 @@ export function summarizeAnswers(
       answered.length,
     ),
     shownDiffersFromFinal: proportion(ok.filter((a) => a.shownDiffersFromFinal).length, ok.length),
+    markedAnswers: proportion(
+      markable.filter((a) => (a.unverifiedSentences ?? 0) > 0).length,
+      markable.length,
+    ),
     citationCoverage: aggregate(coverage).coverage ?? null,
     firstDeltaMs:
       delays.length > 0

@@ -12,7 +12,7 @@ import {
 } from '../src/services/retrieval/retriever';
 import { VectorSearch } from '../src/services/retrieval/vector';
 import { FtsSearch } from '../src/services/retrieval/fts';
-import { runPhoneQna } from '../src/services/chat/answer';
+import { runPhoneQnaCollected } from '../src/services/chat/answer-stream';
 import { diagnoseEvaluationError } from '../src/services/eval/errors';
 import type { RetrievalResult, Retriever } from '../src/services/retrieval/types';
 
@@ -162,7 +162,7 @@ async function main() {
         };
         const base = { caseId: item.id, variant, phoneSlug: item.phoneSlug, query: item.query };
         try {
-          const answer = await runPhoneQna({
+          const answer = await runPhoneQnaCollected({
             phoneId: phone.id,
             query: item.query,
             retriever,

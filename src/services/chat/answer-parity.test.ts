@@ -3,11 +3,11 @@
  *
  * Contents: one case where both paths must return the same text, and one case that pins a known divergence.
  *
- * Notes: Plan 35 WP-12 (parity). `/api/ask` can serve either path (`ask_streaming` flag), and the eval harness
- * scores the streaming path, so it matters where they differ. The buffered path removes the citation tags the
- * lexical entailment gate rejects from the final text (`verifiedText`); the streaming path has already shown the
- * text, so it only counts the rejected claims. The second test pins that difference as it is today. It is not a
- * claim that the difference is right: when the paths are unified, change that test with the fix.
+ * Notes: Plan 35 WP-12 and WP-23. `/api/ask` can serve either path (`ask_streaming` flag). The buffered path
+ * removes the citation tags the consistency check rejects from the final text (`verifiedText`); the streaming
+ * path has already shown the text, so it keeps the tags and reports the sentence for an inline "couldn't verify"
+ * marker. The second test pins that difference. Offline callers (eval runners, MCP server) use
+ * `runPhoneQnaCollected`, which returns what the streaming path shows; the third test pins that.
  * Fakes only: no network, no database.
  *
  * Used by: Vitest.
@@ -19,7 +19,7 @@ import type { HybridRetriever } from '@/services/retrieval/retriever';
 import type { RetrievalResult, RetrievedChunk } from '@/services/retrieval/types';
 
 import { runPhoneQna } from './answer';
-import { runPhoneQnaStream } from './answer-stream';
+import { runPhoneQnaCollected, runPhoneQnaStream } from './answer-stream';
 
 const log = pino({ level: 'silent' });
 const ID = '00000000-0000-0000-0000-0000000000aa';
@@ -96,5 +96,15 @@ describe('buffered and streaming Q&A parity', () => {
     expect(finalText).toBe(shown);
     // Both count the claim as unsupported, so the difference is in what the user sees, not in the accounting.
     expect(buffered.unsupportedClaimCount).toBeGreaterThan(0);
+  });
+
+  it('the collected path returns what the user sees and lists the sentence the marker would flag', async () => {
+    const text = `The phone has a periscope lens that reaches Jupiter [c:${ID}].`;
+    const { retriever, llm } = setup(text);
+    const out = await runPhoneQnaCollected({ phoneId: 'p-1', query: 'lens?', retriever, llm, log });
+    expect(out.text).toBe(text);
+    expect(out.unverifiedSentences).toEqual([
+      'The phone has a periscope lens that reaches Jupiter .',
+    ]);
   });
 });

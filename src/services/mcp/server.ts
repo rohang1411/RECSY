@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm';
 import type { Logger } from 'pino';
 
 import { logger } from '@/services/logger';
-import { runPhoneQna } from '@/services/chat/answer';
+import { runPhoneQnaCollected } from '@/services/chat/answer-stream';
 import { validateCitationTags } from '@/services/chat/citations';
 import { getDb } from '@/services/db/client';
 import { phones } from '@/services/db/schema';
@@ -208,7 +208,7 @@ export class McpServer {
           };
         }
 
-        const qnaResult = await runPhoneQna({
+        const qnaResult = await runPhoneQnaCollected({
           phoneId: phone.id,
           query: question,
           retriever: this.retriever,

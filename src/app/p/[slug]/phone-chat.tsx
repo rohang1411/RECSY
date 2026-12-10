@@ -22,6 +22,7 @@ import {
   useClientSetting,
 } from '@/lib/client-settings';
 import { readNdjson } from '@/lib/ndjson';
+import { markUnverified } from '@/lib/unverified';
 import type { ResolvedCitation } from '@/services/chat/citations';
 import type { QuotaSnapshotLite } from '@/services/metering/types';
 
@@ -43,11 +44,20 @@ type StreamEvent =
       quota?: QuotaSnapshotLite;
       streamed?: boolean;
       citationRepairs?: number;
+      unverifiedSentences?: string[];
     }
   | { type: 'error'; code: string; message: string; quota?: QuotaSnapshotLite }
   | { type: 'quota'; quota: QuotaSnapshotLite };
 
-function AnswerBody({ text, citations }: { text: string; citations: ResolvedCitation[] }) {
+function AnswerBody({
+  text,
+  citations,
+  unverified = [],
+}: {
+  text: string;
+  citations: ResolvedCitation[];
+  unverified?: readonly string[];
+}) {
   const { byId, order } = useMemo(() => {
     const byId = new Map<string, ResolvedCitation>();
     const order = new Map<string, number>();
@@ -61,22 +71,42 @@ function AnswerBody({ text, citations }: { text: string; citations: ResolvedCita
   }, [citations]);
 
   const parts: ReactNode[] = [];
-  let last = 0;
-  const re = new RegExp(CITATION_TAG.source, CITATION_TAG.flags);
-  let m: RegExpExecArray | null;
   let k = 0;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) {
-      parts.push(<span key={`t-${k++}`}>{text.slice(last, m.index)}</span>);
+  for (const segment of markUnverified(text, unverified)) {
+    const inner: ReactNode[] = [];
+    let last = 0;
+    const re = new RegExp(CITATION_TAG.source, CITATION_TAG.flags);
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(segment.text)) !== null) {
+      if (m.index > last) {
+        inner.push(<span key={`t-${k++}`}>{segment.text.slice(last, m.index)}</span>);
+      }
+      const id = m[1]!.toLowerCase();
+      const cit = byId.get(id);
+      const label = String(order.get(id) ?? '?');
+      inner.push(<CitationChip key={`c-${k++}`} citation={cit} label={label} />);
+      last = m.index + m[0].length;
     }
-    const id = m[1]!.toLowerCase();
-    const cit = byId.get(id);
-    const label = String(order.get(id) ?? '?');
-    parts.push(<CitationChip key={`c-${k++}`} citation={cit} label={label} />);
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) {
-    parts.push(<span key={`t-${k++}`}>{text.slice(last)}</span>);
+    if (last < segment.text.length) {
+      inner.push(<span key={`t-${k++}`}>{segment.text.slice(last)}</span>);
+    }
+    if (segment.unverified) {
+      parts.push(
+        <span
+          key={`u-${k++}`}
+          data-testid="unverified-sentence"
+          className="underline decoration-amber-500 decoration-dotted underline-offset-4"
+          title="We couldn't verify this against the cited source"
+        >
+          {inner}
+          <span className="text-secondary ml-1 text-xs">
+            (couldn&apos;t verify this against the cited source)
+          </span>
+        </span>,
+      );
+    } else {
+      parts.push(...inner);
+    }
   }
   return <div className="text-primary text-base leading-7 whitespace-pre-wrap">{parts}</div>;
 }
@@ -85,6 +115,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState('');
   const [citations, setCitations] = useState<ResolvedCitation[]>([]);
+  const [unverified, setUnverified] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [statusStage, setStatusStage] = useState<'retrieving' | 'generating' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +144,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
     setError(null);
     setAnswer('');
     setCitations([]);
+    setUnverified([]);
     setMeta(null);
     quotaStore.setPipFlash('pulse');
 
@@ -175,6 +207,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
           case 'done':
             setStatusStage(null);
             setCitations(evt.citations);
+            setUnverified(evt.unverifiedSentences ?? []);
             setMeta({
               retrievalMs: evt.retrievalMs,
               model: evt.model,
@@ -295,7 +328,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
         {answer ? (
           <article className="border-outline-variant border-t p-5">
             <p className="meta-label text-primary mb-4">Answer</p>
-            <AnswerBody text={answer} citations={citations} />
+            <AnswerBody text={answer} citations={citations} unverified={unverified} />
             {meta?.retrievalMs != null ? (
               <p className="text-muted-foreground mt-5 font-mono text-xs">
                 Retrieved in {Math.round(meta.retrievalMs)} ms
