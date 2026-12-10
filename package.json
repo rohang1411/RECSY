@@ -87,6 +87,8 @@
     "ingest:report": "tsx --import ./scripts/load-env.mjs scripts/ingest-report.ts",
     "ingest:smoke": "tsx --import ./scripts/load-env.mjs scripts/ingest-smoke.ts",
     "catalog:backfill-identities": "tsx --import ./scripts/load-env.mjs scripts/backfill/canonical-keys.ts",
+    "catalog:coverage": "tsx --import ./scripts/load-env.mjs scripts/catalog-coverage.ts",
+    "catalog:rates": "tsx --import ./scripts/load-env.mjs scripts/catalog-rates.ts",
     "catalog:refresh": "tsx --import ./scripts/load-env.mjs scripts/catalog-refresh.ts",
     "catalog:import-specs": "tsx --import ./scripts/load-env.mjs scripts/catalog-import-specs.ts",
     "catalog:promote": "tsx --import ./scripts/load-env.mjs scripts/catalog-promote.ts",

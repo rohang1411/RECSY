@@ -8,8 +8,9 @@
  * and the picks are checked by a separate verifier here, against the same catalog specs. This verifier is a
  * regression guard on the filter path and on missing-data handling; it is not an independent source of truth about
  * phone specs, which come from the same catalog. Three-state feature checks (`yes`, `no`, `unknown`) separate a phone
- * that lacks a feature from a phone whose spec does not say. The ranker treats unknown as a failure, so every
- * phone excluded only for unknown data is counted as wrongly excluded (Plan 35 N-13). The phone age limit of the
+ * that lacks a feature from a phone whose spec does not say. Before Plan 35 WP-26 the ranker treated unknown as a
+ * failure; the same count (phones excluded only because of unknown data, `wronglyExcluded`) is the before and after
+ * measure of that fix, and a nonzero value now means the ranker still drops unknowns (Plan 35 N-13). The phone age limit of the
  * production ranker (3.5 years) is applied to the feasible set too, so age alone is not counted as an empty
  * result. The ranker is called as production does (no relaxation, equal aspect weights, no query embedding), so
  * the semantic bonus is absent; the rank function is injected so tests need no database.

@@ -35,7 +35,7 @@ function makeEntry(specOverrides: Record<string, unknown> = {}): PhoneCatalogEnt
       ],
       battery_mah: 4700,
       charging: { wired_w: 27, wireless_w: 21 },
-      connectivity: { nfc: true, sim: 'Nano-SIM and eSIM' },
+      connectivity: { nfc: true, sim: 'Nano-SIM and eSIM', jack_3_5mm: false, card_slot: false },
       ip_rating: 'IP68',
       colors: [],
       foldable: false,

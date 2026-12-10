@@ -104,12 +104,18 @@ describe('hard feature verification', () => {
       ),
     ).toBe(false);
   });
-  it('requires explicit NFC evidence and does not treat a missing value as false or true', () => {
+  it('keeps a phone whose spec does not say anything about NFC, and excludes one that says no', () => {
     const phone = entry({ slug: 'test', spec: spec('Android') });
     expect(passesHardFilters(phone, req({ must_haves: ['NFC'] }), options)).toBe(true);
+    // Unknown is not absent (Plan 35 WP-26): no spec at all keeps the phone in, ranked lower.
     expect(passesHardFilters({ ...phone, spec: null }, req({ must_haves: ['NFC'] }), options)).toBe(
-      false,
+      true,
     );
+    const noNfc = {
+      ...phone,
+      spec: { ...spec('Android'), connectivity: { ...spec('Android').connectivity, nfc: false } },
+    };
+    expect(passesHardFilters(noNfc, req({ must_haves: ['NFC'] }), options)).toBe(false);
   });
   it('requires positive wireless charging wattage', () => {
     const phone = entry({

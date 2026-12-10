@@ -59,6 +59,8 @@ export interface EnrichedApiPick {
   readonly localPrice: string | null;
   readonly localCurrency: string | null;
   readonly imageUrl: string | null;
+  readonly unconfirmedMustHaves?: readonly string[];
+  readonly unverifiedDealBreakers?: readonly string[];
   readonly trace?: RecommendPickTrace;
 }
 
@@ -237,6 +239,8 @@ export async function enrichPicksWithTrace(input: {
       localPrice: candidate.localPrice ?? null,
       localCurrency: candidate.localCurrency ?? null,
       imageUrl: candidate.imageUrl,
+      unconfirmedMustHaves: [...(candidate.unconfirmedMustHaves ?? [])],
+      unverifiedDealBreakers: [...(candidate.unverifiedDealBreakers ?? [])],
       trace,
     });
   }
