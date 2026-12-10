@@ -31,7 +31,11 @@ export function createHybridRetriever(deps?: { readonly llm?: LlmProvider }): Hy
       { sql, log: root.child({ retriever: 'vector' }) },
       { withEmbeddings: false },
     ),
-    fts: new FtsSearch({ sql, log: root.child({ retriever: 'fts' }) }),
+    fts: new FtsSearch({
+      sql,
+      log: root.child({ retriever: 'fts' }),
+      rewrite: env.RETRIEVAL_FTS_REWRITE,
+    }),
     llm: deps?.llm ?? getLlm(),
     log: root.child({ component: 'hybrid-retriever' }),
     embeddingModel: env.LLM_EMBEDDING_MODEL,
