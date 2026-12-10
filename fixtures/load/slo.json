@@ -1,0 +1,7 @@
+{
+  "note": "Starting values from Plan 35 WP-32. The owner sets the real targets; the verdict reads this file.",
+  "ttftP95Ms": 2500,
+  "errorRate": 0.01,
+  "minSuccesses": 30,
+  "maxRateLimitedShare": 0.1
+}

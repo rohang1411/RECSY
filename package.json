@@ -69,6 +69,7 @@
     "eval:review:import": "tsx scripts/eval-review-import.ts",
     "eval:http": "tsx --import ./scripts/load-env.mjs scripts/eval-http.ts",
     "eval:http:load": "tsx scripts/eval-http-load.ts",
+    "load:ask": "tsx scripts/load-ask.ts",
     "eval:campaign": "tsx --import ./scripts/load-env.mjs scripts/eval-campaign.ts",
     "eval:cleanup:manifest": "tsx --import ./scripts/load-env.mjs scripts/eval-cleanup-manifest.ts",
     "scorecard:run": "tsx --import ./scripts/load-env.mjs scripts/scorecard-run.ts",
