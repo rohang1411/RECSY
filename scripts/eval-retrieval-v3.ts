@@ -42,7 +42,14 @@ const flag = (n: string) => args.includes(`--${n}`);
 const opt = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const out = (s: string) => process.stdout.write(`${s}\n`);
 
-const SYSTEMS = ['vector', 'fts', 'hybrid', 'hybrid-no-diversity', 'hybrid-rerank'] as const;
+const SYSTEMS = [
+  'vector',
+  'fts',
+  'fts-rewrite',
+  'hybrid',
+  'hybrid-no-diversity',
+  'hybrid-rerank',
+] as const;
 const DEFAULT_SYSTEMS = ['vector', 'fts', 'hybrid', 'hybrid-no-diversity'];
 const SHOWN = [
   'recall@5',
@@ -154,6 +161,8 @@ async function cmdRun() {
 
   const vector = new retrieval.VectorSearch({ sql, log }, { withEmbeddings: false });
   const fts = new retrieval.FtsSearch({ sql, log });
+  // Plan 35 WP-21: the salient-term OR query, always on here so it can be compared with `fts`.
+  const ftsRewrite = new retrieval.FtsSearch({ sql, log, rewrite: true });
   const hybrid = new retrieval.HybridRetriever({
     vector,
     fts,
@@ -224,6 +233,11 @@ async function cmdRun() {
       name: 'fts',
       search: async (q, slug, k) =>
         keys(await fts.search({ phoneId: await phoneId(slug), query: q, k })),
+    },
+    'fts-rewrite': {
+      name: 'fts-rewrite',
+      search: async (q, slug, k) =>
+        keys(await ftsRewrite.search({ phoneId: await phoneId(slug), query: q, k })),
     },
     hybrid: hybridSystem('hybrid', (k) => ({ targetResults: k, rerank: 'off' })),
     'hybrid-no-diversity': hybridSystem('hybrid-no-diversity', (k) => ({

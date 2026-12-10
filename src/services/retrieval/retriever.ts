@@ -191,7 +191,7 @@ export class HybridRetriever {
       ],
       {
         k: opts.rrfK,
-        retrieverWeights: { vector: 0.7, fts: 0.3 },
+        retrieverWeights: opts.retrieverWeights,
       },
     );
     const rrfMs = performance.now() - rrfStart;
@@ -277,8 +277,11 @@ export class HybridRetriever {
       minDistinctSources: opts.minDistinctSources,
     });
 
-    const maxVectorSimilarity =
-      vectorChunks.length > 0 ? Math.max(...vectorChunks.map((c) => c.score)) : 0;
+    const vectorSims = vectorChunks.map((c) => c.score).sort((a, b) => b - a);
+    const maxVectorSimilarity = vectorSims[0] ?? 0;
+    const thirdVectorSimilarity = vectorSims.length >= 3 ? vectorSims[2] : undefined;
+    const ftsTopRank =
+      ftsChunks.length > 0 ? Math.max(...ftsChunks.map((c) => c.score)) : undefined;
 
     const result = buildResult({
       sourceQuality,
@@ -296,6 +299,8 @@ export class HybridRetriever {
       vectorCount: vectorChunks.length,
       ftsCount: ftsChunks.length,
       maxVectorSimilarity,
+      thirdVectorSimilarity,
+      ftsTopRank,
       final: coverage.chunks,
       relaxed: coverage.relaxed,
       sourceCount: coverage.sourceCount,
@@ -394,6 +399,8 @@ interface BuildResultArgs {
   readonly vectorCount: number;
   readonly ftsCount: number;
   readonly maxVectorSimilarity?: number;
+  readonly thirdVectorSimilarity?: number;
+  readonly ftsTopRank?: number;
   readonly final: readonly RetrievedChunk[];
   readonly relaxed: boolean;
   readonly sourceCount: number;
@@ -415,11 +422,15 @@ function buildResult(args: BuildResultArgs): RetrievalResult {
         ...(args.maxVectorSimilarity !== undefined
           ? { maxSimilarity: args.maxVectorSimilarity }
           : {}),
+        ...(args.thirdVectorSimilarity !== undefined
+          ? { thirdSimilarity: args.thirdVectorSimilarity }
+          : {}),
         ...(args.vectorError ? { error: args.vectorError } : {}),
       },
       fts: {
         count: args.ftsCount,
         ms: args.ftsMs,
+        ...(args.ftsTopRank !== undefined ? { topRank: args.ftsTopRank } : {}),
         ...(args.ftsError ? { error: args.ftsError } : {}),
       },
       rrf: { count: args.rrfCount ?? args.final.length, ms: args.rrfMs ?? 0 },
