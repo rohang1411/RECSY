@@ -1,4 +1,4 @@
-/**
+/** <!-- not-a-metric:file --> Column names and fixture values only; no measurement is stated here.
  * Latency, first-token time and cost per feature, from recorded model calls (Plan 35 WP-31).
  *
  * Contents: `LlmPerformance`, a server-rendered table. Missing values show as "not recorded", never as zero.

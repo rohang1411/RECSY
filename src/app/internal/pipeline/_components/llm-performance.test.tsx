@@ -1,4 +1,4 @@
-/**
+/** <!-- not-a-metric:file --> Column names and fixture values only; no measurement is stated here.
  * Tests for the model-call performance table (Plan 35 WP-31).
  *
  * Contents: missing values are labelled, not zero; an empty window says so.
