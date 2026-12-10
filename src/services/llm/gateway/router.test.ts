@@ -3,71 +3,76 @@ import { analyzeComplexity, ModelRouter } from './router';
 import { CircuitBreakerRegistry } from './circuit-breaker';
 import { MultiProviderQuotaGovernor } from './quota-governor';
 import { KeyPoolRegistry } from '../keys/key-pool';
-import { resolveTaskClass } from './task-profiles';
+import {
+  DEFAULT_TASK_CLASS,
+  isPreviewModel,
+  resolveTaskClass,
+  tierModelPool,
+} from './task-profiles';
 import type { ChatMessage } from '../types';
 
-describe('resolveTaskClass', () => {
-  it('infers EXTRACTION for catalog, spec, and intake contexts', () => {
-    expect(
-      resolveTaskClass(undefined, {
-        area: 'Catalog enrichment',
-        feature: 'GSMArena spec extraction',
-      }),
-    ).toBe('EXTRACTION');
-    expect(
-      resolveTaskClass(undefined, { area: 'Recommendation', feature: 'Requirement extraction' }),
-    ).toBe('EXTRACTION');
-    expect(resolveTaskClass(undefined, { area: 'Ingestion', feature: 'Scraper pipeline' })).toBe(
-      'EXTRACTION',
-    );
-    expect(resolveTaskClass(undefined, { source: 'wikipedia-extraction' })).toBe('EXTRACTION');
+describe('resolveTaskClass (declared, never inferred)', () => {
+  it('uses the explicit class first, then the one in the usage context', () => {
+    expect(resolveTaskClass('EXTRACTION', { taskClass: 'DEEP_REASONING' })).toBe('EXTRACTION');
+    expect(resolveTaskClass(undefined, { taskClass: 'DISAMBIGUATION' })).toBe('DISAMBIGUATION');
   });
 
-  it('infers DISAMBIGUATION for disambiguation and rerank features', () => {
-    expect(
-      resolveTaskClass(undefined, { area: 'Ingestion', feature: 'Source disambiguation' }),
-    ).toBe('DISAMBIGUATION');
-    expect(resolveTaskClass(undefined, { area: 'Retrieval', feature: 'LLM rerank' })).toBe(
-      'DISAMBIGUATION',
-    );
-    expect(resolveTaskClass(undefined, { source: 'rerank-service' })).toBe('DISAMBIGUATION');
+  it('ignores area, feature and source labels, so renaming a log label cannot reroute a call', () => {
+    const labels = [
+      { area: 'Catalog enrichment', feature: 'GSMArena spec extraction' },
+      { area: 'Evaluation', feature: 'Ablation runner' },
+      { area: 'Retrieval', feature: 'LLM rerank' },
+      { source: 'wikipedia-extraction' },
+      { feature: 'Candidate tie-break' },
+    ];
+    for (const label of labels) expect(resolveTaskClass(undefined, label)).toBe(DEFAULT_TASK_CLASS);
   });
 
-  it('infers GROUNDED_SYNTHESIS for /api/ask, aspect scorecard, and synthesis', () => {
-    expect(resolveTaskClass(undefined, { area: 'Phone Q&A', feature: 'Grounded answer' })).toBe(
-      'GROUNDED_SYNTHESIS',
-    );
-    expect(resolveTaskClass(undefined, { area: 'Scorecard', feature: 'Aspect extraction' })).toBe(
-      'GROUNDED_SYNTHESIS',
-    );
-    expect(resolveTaskClass(undefined, { feature: 'Recommendation synthesis' })).toBe(
-      'GROUNDED_SYNTHESIS',
-    );
+  it('falls back to the default when nothing is declared', () => {
+    expect(resolveTaskClass(undefined, undefined)).toBe(DEFAULT_TASK_CLASS);
+    expect(resolveTaskClass(undefined, {})).toBe(DEFAULT_TASK_CLASS);
+  });
+});
+
+describe('tierModelPool', () => {
+  const base = { balancedModel: 'gemini-3-flash-preview', reasoningModel: 'gemini-2.5-pro' };
+
+  it('applies the configured Gemini ids', () => {
+    const pool = tierModelPool('balanced', {
+      ...base,
+      balancedModel: 'gemini-stable-x',
+      allowPreview: true,
+    });
+    expect(pool[0]).toMatchObject({ providerId: 'gemini', model: 'gemini-stable-x' });
+    const reasoning = tierModelPool('reasoning', {
+      ...base,
+      reasoningModel: 'gemini-pro-y',
+      allowPreview: true,
+    });
+    expect(reasoning[0]).toMatchObject({ providerId: 'gemini', model: 'gemini-pro-y' });
   });
 
-  it('infers DEEP_REASONING for evaluation, benchmark, tie-break, and comparison', () => {
-    expect(resolveTaskClass(undefined, { area: 'Evaluation', feature: 'Ablation runner' })).toBe(
-      'DEEP_REASONING',
-    );
-    expect(resolveTaskClass(undefined, { area: 'Benchmark suite' })).toBe('DEEP_REASONING');
-    expect(resolveTaskClass(undefined, { feature: 'Phone comparison trade-offs' })).toBe(
-      'DEEP_REASONING',
-    );
-    expect(resolveTaskClass(undefined, { feature: 'Candidate tie-break' })).toBe('DEEP_REASONING');
+  it('removes preview models from every pool when previews are not allowed', () => {
+    for (const tier of ['fast', 'balanced', 'reasoning'] as const) {
+      const pool = tierModelPool(tier, { ...base, allowPreview: false });
+      expect(pool.some((c) => isPreviewModel(c.model))).toBe(false);
+      expect(pool.length).toBeGreaterThan(0);
+    }
   });
 
-  it('respects explicit TaskClass override regardless of context', () => {
-    expect(resolveTaskClass('EXTRACTION', { area: 'Evaluation', feature: 'Ablation runner' })).toBe(
-      'EXTRACTION',
-    );
-    expect(resolveTaskClass('DEEP_REASONING', { area: 'Catalog enrichment' })).toBe(
-      'DEEP_REASONING',
-    );
+  it('keeps previews by default configuration and memoises the result', () => {
+    const config = { ...base, allowPreview: true };
+    expect(tierModelPool('balanced', config).some((c) => isPreviewModel(c.model))).toBe(true);
+    expect(tierModelPool('balanced', config)).toBe(tierModelPool('balanced', config));
   });
+});
 
-  it('falls back safely to GROUNDED_SYNTHESIS when context is empty or undefined', () => {
-    expect(resolveTaskClass(undefined, undefined)).toBe('GROUNDED_SYNTHESIS');
-    expect(resolveTaskClass(undefined, {})).toBe('GROUNDED_SYNTHESIS');
+describe('isPreviewModel', () => {
+  it('flags preview and experimental ids only', () => {
+    expect(isPreviewModel('gemini-3-flash-preview')).toBe(true);
+    expect(isPreviewModel('gemini-exp-1206')).toBe(true);
+    expect(isPreviewModel('gemini-3.6-flash')).toBe(false);
+    expect(isPreviewModel('llama-3.3-70b-versatile')).toBe(false);
   });
 });
 

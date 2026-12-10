@@ -60,6 +60,8 @@ Refined title:`;
       signal: AbortSignal.timeout(4000),
       usageContext: {
         area: 'recommend:title',
+        // Declared, not inferred (Plan 35 WP-30). Same route as before, when this call had no class at all.
+        taskClass: 'GROUNDED_SYNTHESIS',
       },
     });
 

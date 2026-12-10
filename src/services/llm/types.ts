@@ -40,7 +40,8 @@ export interface ChatInput {
   readonly thinking?: 'default' | 'low' | 'minimal';
   /** Opaque ids used by the cache key; callers can omit. */
   readonly cacheKeyExtras?: Readonly<Record<string, string | number | boolean>>;
-  readonly usageContext?: LlmUsageContext;
+  /** A context on a chat or structured call must name its task class (Plan 35 WP-30): routing never guesses from labels. */
+  readonly usageContext?: ChatUsageContext;
   readonly signal?: AbortSignal;
 }
 
@@ -56,6 +57,9 @@ export interface LlmUsageContext {
   readonly userByokProvider?: 'gemini' | 'groq' | 'nvidia' | 'cerebras' | 'openai' | 'openrouter';
   readonly metadata?: Readonly<Record<string, string | number | boolean | null>>;
 }
+
+/** Usage context for a chat or structured call: the task class is required, so routing is declared, not inferred. */
+export type ChatUsageContext = LlmUsageContext & { readonly taskClass: TaskClass };
 
 export interface ChatUsage {
   readonly tokensIn: number;
