@@ -10,7 +10,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { compareRuns, runHarness, uniqueRelevantFound, type System, type Unit } from './harness';
+import {
+  compareRuns,
+  runHarness,
+  summarizeLatency,
+  uniqueRelevantFound,
+  type System,
+  type Unit,
+} from './harness';
 
 const g = (o: Record<string, number>) => new Map(Object.entries(o));
 const fixed = (name: string, ranking: string[]): System => ({
@@ -37,6 +44,43 @@ describe('uniqueRelevantFound', () => {
     const r = uniqueRelevantFound({ x: ['n', 'a'], y: ['a'] }, g({ a: 3 }), 1);
     expect(r.x).toEqual({ found: 0, unique: 0 });
     expect(r.y).toEqual({ found: 1, unique: 1 });
+  });
+});
+
+describe('summarizeLatency', () => {
+  it('uses nearest-rank percentiles and returns null without samples', () => {
+    expect(summarizeLatency([])).toBeNull();
+    const s = summarizeLatency([50, 10, 20, 40, 30, 60, 70, 80, 90, 100])!;
+    expect(s).toEqual({ n: 10, p50: 50, p95: 100 });
+  });
+});
+
+describe('runHarness timing and pacing', () => {
+  it('times each search and waits between paced searches without counting the wait', async () => {
+    let clock = 0;
+    const waits: number[] = [];
+    const slow: System = {
+      name: 'slow',
+      minIntervalMs: 1000,
+      search: async () => {
+        clock += 200; // the search itself takes 200 ms
+        return ['a'];
+      },
+    };
+    const res = await runHarness({
+      systems: [slow],
+      units: [unit('u1'), unit('u2')],
+      qrels: new Map([['q1', g({ a: 3 })]]),
+      ks: [1],
+      now: () => clock,
+      sleep: async (ms) => {
+        waits.push(ms);
+        clock += ms;
+      },
+    });
+    // First search starts at 0 and ends at 200; the second may start at 1000, so it waits 800 ms.
+    expect(waits).toEqual([800]);
+    expect(res.systems[0]!.latencyMs).toEqual({ n: 2, p50: 200, p95: 200 });
   });
 });
 
