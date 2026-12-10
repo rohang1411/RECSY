@@ -14,6 +14,11 @@
  * is not used for tuning by accident. A run with search errors is refused unless `--allow-errors` is given.
  * A script, not `src/`, so it reads `process.env` directly. Needs the eval database from `.env.local`.
  *
+ * `rerank-decision` (Plan 35 WP-24) reads a run that has `hybrid` and `hybrid-rerank` and applies the plan's rule:
+ * keep the LLM reranker only if recall@8 and nDCG@8 both improve with a paired interval above zero and the added
+ * p95 latency is within `--max-added-p95-ms`. `hybrid-rerank` is paced (`--rerank-rpm`, default 4 for the free
+ * Gemini limit of 5 per minute) and each rerank call comes out of the `nightly` call budget (`--pool`).
+ *
  * Used by: `pnpm eval:retrieval:v3`.
  */
 import { execFileSync } from 'node:child_process';
@@ -29,7 +34,15 @@ import path from 'node:path';
 
 import { goldQuerySchema } from '@/services/eval/gold/query-set';
 import { withEmbeddingCache, type CacheStats } from '@/services/eval/retrieval/embed-cache';
-import { compareRuns, runHarness, type System, type Unit } from '@/services/eval/retrieval/harness';
+import {
+  compareRuns,
+  runHarness,
+  type LatencySummary,
+  type System,
+  type Unit,
+} from '@/services/eval/retrieval/harness';
+import { decideRerank } from '@/services/eval/retrieval/rerank-decision';
+import { CallBudget, ledgerPath } from '@/services/eval/private-store/call-budget';
 import type { UnitScore } from '@/services/eval/retrieval/score';
 import { resolveStoreDir } from '@/services/eval/private-store/store';
 import { writeRunRecord } from '@/services/eval/run-record';
@@ -70,6 +83,10 @@ interface RunFile {
   gitSha: string;
   createdAt: string;
   systems: Record<string, UnitScore[]>;
+  /** Wall-clock search time per system (milliseconds), when measured. */
+  latencyMs?: Record<string, LatencySummary | null>;
+  /** Share of `hybrid-rerank` searches where the rerank was applied instead of falling back to MMR. */
+  rerankAppliedShare?: number | null;
 }
 
 function datasetDir(): { dir: string; version: string } {
@@ -193,22 +210,46 @@ async function cmdRun() {
     }
     return cs.map((c) => chunkKey({ ...c, contentHash: hashes.get(c.chunkId) ?? null }));
   };
+  // The rerank step spends one chat call per search: take it from the call budget and pace it.
+  const budget = new CallBudget(ledgerPath(store()));
+  const pool = opt('pool') ?? 'nightly';
+  const budgetedLlm = Object.assign(Object.create(llm) as typeof llm, {
+    structured: ((input: Parameters<typeof llm.structured>[0]) => {
+      budget.reserve(pool, 1);
+      return llm.structured(input);
+    }) as typeof llm.structured,
+  });
+  const hybridRerank = new retrieval.HybridRetriever({
+    vector,
+    fts,
+    llm: budgetedLlm,
+    log,
+    sql,
+    embeddingModel: env.LLM_EMBEDDING_MODEL,
+  });
+  const rerankOutcome = { applied: 0, searches: 0 };
   const hybridSystem = (
     label: string,
     options: (k: number) => Record<string, unknown>,
+    retriever: typeof hybrid = hybrid,
+    extra: Partial<System> = {},
   ): System => ({
     name: label,
-    search: async (q, slug, k) =>
-      keys(
-        (
-          await hybrid.search({
-            phoneId: await phoneId(slug),
-            query: q,
-            options: options(k) as never,
-          })
-        ).chunks,
-      ),
+    ...extra,
+    search: async (q, slug, k) => {
+      const res = await retriever.search({
+        phoneId: await phoneId(slug),
+        query: q,
+        options: options(k) as never,
+      });
+      if (label === 'hybrid-rerank') {
+        rerankOutcome.searches += 1;
+        if (res.debug?.llmRerank?.applied) rerankOutcome.applied += 1;
+      }
+      return keys(res.chunks);
+    },
   });
+  const rerankRpm = Number(opt('rerank-rpm') ?? 4);
   const all: Record<string, System> = {
     vector: {
       name: 'vector',
@@ -245,7 +286,12 @@ async function cmdRun() {
       rerank: 'off',
       mmrLambda: 1,
     })),
-    'hybrid-rerank': hybridSystem('hybrid-rerank', (k) => ({ targetResults: k, rerank: 'llm' })),
+    'hybrid-rerank': hybridSystem(
+      'hybrid-rerank',
+      (k) => ({ targetResults: k, rerank: 'llm' }),
+      hybridRerank,
+      { minIntervalMs: Math.ceil(60_000 / rerankRpm) },
+    ),
   };
 
   out(`gold-v3@${version}, split ${split}: ${units.length} units from ${queries.length} queries`);
@@ -271,6 +317,10 @@ async function cmdRun() {
       if (a)
         out(`  ${m.padEnd(10)} ${fmt(a.mean)}  [${fmt(a.ci95[0])}, ${fmt(a.ci95[1])}]  n=${a.n}`);
     }
+    if (s.latencyMs)
+      out(
+        `  search time ms: p50 ${Math.round(s.latencyMs.p50)}, p95 ${Math.round(s.latencyMs.p95)}  n=${s.latencyMs.n}`,
+      );
     const u = result.unique[s.name];
     if (u) out(`  unique relevant finds in top 8: ${u.unique} of ${u.found}`);
   }
@@ -289,6 +339,12 @@ async function cmdRun() {
     gitSha,
     createdAt: new Date().toISOString(),
     systems: Object.fromEntries(result.systems.map((s) => [s.name, [...s.units]])),
+    latencyMs: Object.fromEntries(result.systems.map((s) => [s.name, s.latencyMs])),
+    rerankAppliedShare: wanted.includes('hybrid-rerank')
+      ? rerankOutcome.searches > 0
+        ? rerankOutcome.applied / rerankOutcome.searches
+        : null
+      : undefined,
   };
   mkdirSync(path.dirname(runFile), { recursive: true });
   writeFileSync(runFile, JSON.stringify(file));
@@ -347,8 +403,48 @@ function cmdCompare() {
   if (bad > 0) process.exitCode = 1;
 }
 
+function cmdRerankDecision() {
+  const name = opt('name');
+  if (!name) throw new Error('Pass --name=<run that has hybrid and hybrid-rerank>');
+  const f = path.join(work(), 'runs', `${name}.json`);
+  if (!existsSync(f)) throw new Error(`Run "${name}" not found`);
+  const run = JSON.parse(readFileSync(f, 'utf8')) as RunFile;
+  const base = run.systems.hybrid;
+  const head = run.systems['hybrid-rerank'];
+  if (!base || !head) throw new Error('The run needs both the hybrid and hybrid-rerank systems.');
+  const d = decideRerank({
+    baseline: base,
+    reranked: head,
+    baselineP95Ms: run.latencyMs?.hybrid?.p95 ?? null,
+    rerankedP95Ms: run.latencyMs?.['hybrid-rerank']?.p95 ?? null,
+    appliedShare: run.rerankAppliedShare ?? null,
+    maxAddedP95Ms: opt('max-added-p95-ms') ? Number(opt('max-added-p95-ms')) : undefined,
+  });
+  const show = (label: string, x: typeof d.recall) =>
+    out(
+      x
+        ? `  ${label} ${x.meanDiff >= 0 ? '+' : ''}${fmt(x.meanDiff)}  95% [${fmt(x.ci95[0])}, ${fmt(x.ci95[1])}]  n=${x.n}`
+        : `  ${label} no shared units`,
+    );
+  out(`hybrid -> hybrid-rerank in run "${name}" (${run.split} split)`);
+  show('recall@8', d.recall);
+  show('ndcg@8  ', d.ndcg);
+  out(
+    `  added p95 latency: ${d.addedP95Ms === null ? 'not measured' : `${Math.round(d.addedP95Ms)} ms`}`,
+  );
+  out(
+    `\nDecision: ${d.decision.toUpperCase()}${d.reasons.length ? ` (${d.reasons.join('; ')})` : ''}`,
+  );
+  if (d.decision === 'delete')
+    out(
+      'If this was the dev split, confirm once on the test split (--split=test --final) before deleting llm-rerank.ts.',
+    );
+  if (d.decision === 'delete') process.exitCode = 1;
+}
+
 async function main() {
   const [cmd] = args.filter((a) => !a.startsWith('--'));
+  if (cmd === 'rerank-decision') return cmdRerankDecision();
   if (cmd === 'run') return cmdRun();
   if (cmd === 'compare') return cmdCompare();
   out(
@@ -356,6 +452,8 @@ async function main() {
       'Usage:',
       '  pnpm eval:retrieval:v3 run --name=<label> [--split=dev|test --final] [--systems=a,b] [--dataset=<version>] [--record] [--allow-errors]',
       '  pnpm eval:retrieval:v3 compare --base=<run> --head=<run> [--system=<name>]   (exit 1 on a regression)',
+      '  pnpm eval:retrieval:v3 run --name=<label> --systems=hybrid,hybrid-rerank [--rerank-rpm=4] [--pool=nightly]',
+      '  pnpm eval:retrieval:v3 rerank-decision --name=<label> [--max-added-p95-ms=1500]   (exit 1 when the answer is delete)',
       `Systems: ${SYSTEMS.join(', ')} (default: ${DEFAULT_SYSTEMS.join(', ')}; hybrid-rerank spends Gemini quota)`,
     ].join('\n'),
   );

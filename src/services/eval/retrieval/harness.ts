@@ -9,6 +9,10 @@
  * caller can refuse to publish a run whose numbers come from failures. `uniqueRelevantFound` is the share of
  * relevant chunks in the top k that exactly one system found, the measure of what each retriever adds.
  *
+ * Each search is timed (wall clock, injectable for tests) and the result carries p50 and p95 per system; a system
+ * can ask to be paced (`minIntervalMs`) so a quota-limited step such as the LLM rerank stays under its rate limit,
+ * and the wait is not counted in its latency (Plan 35 WP-24).
+ *
  * Used by: `scripts/eval-retrieval-v3.ts`.
  */
 import {
@@ -34,6 +38,22 @@ export interface System {
   readonly name: string;
   /** Ranked chunk keys (`sourceId:contentHash`), best first, at most `k`. */
   search(query: string, phoneSlug: string, k: number): Promise<readonly string[]>;
+  /** Minimum time between the starts of two searches of this system, for rate-limited steps. */
+  readonly minIntervalMs?: number;
+}
+
+export interface LatencySummary {
+  readonly n: number;
+  readonly p50: number;
+  readonly p95: number;
+}
+
+/** Nearest-rank percentile summary; null when there are no samples. */
+export function summarizeLatency(samples: readonly number[]): LatencySummary | null {
+  if (samples.length === 0) return null;
+  const s = [...samples].sort((a, b) => a - b);
+  const at = (p: number) => s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)]!;
+  return { n: s.length, p50: at(0.5), p95: at(0.95) };
 }
 
 export interface SystemResult {
@@ -41,6 +61,8 @@ export interface SystemResult {
   readonly units: readonly UnitScore[];
   readonly metrics: Readonly<Record<string, Aggregate>>;
   readonly searchErrors: number;
+  /** Wall-clock time of successful searches; null when every search failed. */
+  readonly latencyMs: LatencySummary | null;
 }
 
 export interface HarnessResult {
@@ -86,12 +108,17 @@ export async function runHarness(input: {
   /** The cutoff used for the unique-contribution report. */
   uniqueK?: number;
   onProgress?: (done: number, total: number) => void;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }): Promise<HarnessResult> {
+  const now = input.now ?? (() => performance.now());
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const lastStart = new Map<string, number>();
   const ks = input.ks ?? DEFAULT_KS;
   const depth = input.depth ?? Math.max(...ks);
   const labelled = input.units.filter((u) => (input.qrels.get(u.queryId)?.size ?? 0) > 0);
-  const perSystem = new Map<string, { scores: UnitScore[]; errors: number }>(
-    input.systems.map((s) => [s.name, { scores: [], errors: 0 }]),
+  const perSystem = new Map<string, { scores: UnitScore[]; errors: number; ms: number[] }>(
+    input.systems.map((s) => [s.name, { scores: [], errors: 0, ms: [] }]),
   );
   const uniq: Record<string, { found: number; unique: number }> = {};
   let done = 0;
@@ -101,8 +128,17 @@ export async function runHarness(input: {
     for (const system of input.systems) {
       const acc = perSystem.get(system.name)!;
       let ranked: readonly string[] = [];
+      const gap = system.minIntervalMs ?? 0;
+      const previous = lastStart.get(system.name);
+      if (gap > 0 && previous !== undefined) {
+        const wait = previous + gap - now();
+        if (wait > 0) await sleep(wait);
+      }
+      lastStart.set(system.name, now());
+      const t0 = now();
       try {
         ranked = await system.search(unit.query, unit.phoneSlug, depth);
+        acc.ms.push(now() - t0);
       } catch {
         acc.errors += 1;
       }
@@ -127,6 +163,7 @@ export async function runHarness(input: {
         units: acc.scores,
         metrics: aggregate(acc.scores),
         searchErrors: acc.errors,
+        latencyMs: summarizeLatency(acc.ms),
       };
     }),
     unitsScored: labelled.length,
