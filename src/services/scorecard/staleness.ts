@@ -3,7 +3,13 @@
  *
  * Computes chunk fingerprints to avoid wasting LLM calls on phones
  * whose active chunk corpus hasn't changed since the last complete scorecard run.
+ *
+ * Plan 35 WP-25: the fingerprint that decides "unchanged" also covers the scoring model and the extraction
+ * prompt (`computeScorecardFingerprint`), so changing either re-scores instead of keeping scores made by
+ * the old setup.
  */
+import { createHash } from 'node:crypto';
+
 import { sql } from 'drizzle-orm';
 import { ASPECT_NAMES } from '@/lib/constants';
 import type { AppDb } from '@/services/db/client';
@@ -19,6 +25,33 @@ export async function computeChunkFingerprint(db: AppDb, phoneId: string): Promi
   );
 
   return result[0]?.fingerprint || '';
+}
+
+/** What produced a score: the model that was asked and a hash of the extraction prompt template. */
+export interface ScorerIdentity {
+  readonly model: string;
+  readonly promptHash: string;
+}
+
+/**
+ * Folds the scorer into a chunk fingerprint. An empty chunk fingerprint (no active chunks) stays empty, because
+ * the scorecard treats it as "nothing to score".
+ */
+export function combineFingerprint(chunkFingerprint: string, scorer: ScorerIdentity): string {
+  if (chunkFingerprint === '') return '';
+  return createHash('sha256')
+    .update(`${chunkFingerprint}|${scorer.model}|${scorer.promptHash}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+/** The fingerprint the scorecard compares: active chunks plus the scoring model and prompt. */
+export async function computeScorecardFingerprint(
+  db: AppDb,
+  phoneId: string,
+  scorer: ScorerIdentity,
+): Promise<string> {
+  return combineFingerprint(await computeChunkFingerprint(db, phoneId), scorer);
 }
 
 /**

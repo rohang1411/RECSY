@@ -23,10 +23,11 @@ import { getLlm } from '../src/services/llm';
 import { createHybridRetriever } from '../src/services/retrieval/factory';
 import { pickScorecardPhones, markScorecardComplete } from '../src/services/scorecard/scheduler';
 import {
-  computeChunkFingerprint,
+  computeScorecardFingerprint,
   getLastScorecardFingerprint,
 } from '../src/services/scorecard/staleness';
 import {
+  currentScorer,
   isScorecardQuotaExhaustedError,
   runScorecardForPhone,
 } from '../src/services/scorecard/agent';
@@ -125,7 +126,7 @@ Options:
     }
 
     try {
-      const fingerprint = await computeChunkFingerprint(db, phone.id);
+      const fingerprint = await computeScorecardFingerprint(db, phone.id, currentScorer());
 
       if (!args.force) {
         const last = await getLastScorecardFingerprint(db, phone.id);

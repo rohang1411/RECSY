@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ASPECT_NAMES } from '@/lib/constants';
-import { runScorecardForPhone } from './agent';
+import { currentScorer, runScorecardForPhone, scorecardPromptHash } from './agent';
+import { combineFingerprint } from './staleness';
 
 function context(hasCorpus: boolean) {
   const search = vi.fn();
@@ -30,6 +31,7 @@ function context(hasCorpus: boolean) {
     search,
     structured,
     execute,
+    values,
   };
 }
 
@@ -41,10 +43,23 @@ describe('shared scorecard guard', () => {
       updated: 0,
       failed: 0,
       skipped: ASPECT_NAMES.length,
-      fingerprint: 'same-corpus',
+      // The fingerprint covers the chunks AND the scorer (Plan 35 WP-25).
+      fingerprint: combineFingerprint('same-corpus', currentScorer()),
     });
+    expect(result.fingerprint).not.toBe('same-corpus');
     expect(test.search).not.toHaveBeenCalled();
     expect(test.structured).not.toHaveBeenCalled();
+  });
+  it('records the scoring model and prompt hash on each telemetry row', async () => {
+    const test = context(true);
+    await runScorecardForPhone(test.ctx as never);
+    expect(test.values).toHaveBeenCalled();
+    for (const call of test.values.mock.calls as unknown as [Record<string, unknown>][]) {
+      expect(call[0]).toMatchObject({
+        scorerModel: currentScorer().model,
+        promptHash: scorecardPromptHash(),
+      });
+    }
   });
   it('does not retrieve or extract when there is no active corpus', async () => {
     const test = context(false);
