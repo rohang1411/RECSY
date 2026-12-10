@@ -1,9 +1,15 @@
 /**
- * Hardware feature classification and verification matrix (Plan 31 WP-02).
+ * Hardware feature classification and verification matrix (Plan 31 WP-02, tri-state in Plan 35 WP-26).
  *
- * Replaces the brittle 3-feature hardcode with a spec-driven verification
- * engine that evaluates candidate phones against verified JSONB specifications,
- * eliminating the clarification trap (V-03).
+ * Contents: `classifyHardFeature`, `featureStatus` (yes, no or unknown), `evaluatePhoneHardwareFeature`
+ * (true only for yes), `passesVerifiedHardFeatures`, `assessHardFeatures`, `parseDealBreaker`.
+ *
+ * Notes: a missing spec value means "we do not know", not "the phone lacks it". A must-have whose status is
+ * unknown does not exclude the phone: it ranks below confirmed matches and is listed as unconfirmed so the page
+ * can say "couldn't confirm wireless charging". Only a status of `no` excludes. Deal-breakers that name a known
+ * feature go through the same matrix ("no headphone jack" excludes a phone that lacks one, a plain feature name
+ * excludes a phone that has it); other deal-breakers fall back to substring matching and are reported as
+ * unverified.
  */
 
 import type { PhoneCatalogEntry } from './catalog';
@@ -103,88 +109,187 @@ export function unsupportedHardFeatures(
   return requirements.must_haves.filter((term) => classifyHardFeature(term) === 'unknown');
 }
 
-export function evaluatePhoneHardwareFeature(
+export type FeatureStatus = 'yes' | 'no' | 'unknown';
+
+const bool = (v: unknown): FeatureStatus => (v === true ? 'yes' : v === false ? 'no' : 'unknown');
+const hits = (highlights: readonly string[] | undefined, re: RegExp) =>
+  Boolean(highlights?.some((h) => re.test(h)));
+
+/**
+ * Whether a phone has a feature, from its catalog spec. `unknown` when the spec does not say, so callers can tell
+ * "confirmed missing" from "not recorded".
+ */
+export function featureStatus(
   entry: PhoneCatalogEntry,
   feature: RecognizedHardFeature,
-): boolean {
-  if (feature === 'platform') {
-    return true; // Evaluated by OS gate in match.ts
-  }
+): FeatureStatus {
+  if (feature === 'platform') return 'yes'; // Evaluated by the OS gate in match.ts.
+  if (feature === 'unknown') return 'unknown';
   const spec = entry.spec;
-  if (!spec) return false;
+  if (!spec) return 'unknown';
+  const conn = (spec.connectivity ?? {}) as Record<string, unknown>;
 
   switch (feature) {
     case 'nfc':
-      return spec.connectivity?.nfc === true;
-    case 'wireless_charging':
-      return (spec.charging?.wireless_w ?? 0) > 0;
+      return bool(conn.nfc);
+    case 'wireless_charging': {
+      if (hits(spec.highlights, /\bwireless charging\b/i)) return 'yes';
+      const w = spec.charging?.wireless_w;
+      return w == null ? 'unknown' : w > 0 ? 'yes' : 'no';
+    }
     case 'headphone_jack':
-      return (
-        Boolean((spec.connectivity as Record<string, unknown> | undefined)?.jack_3_5mm) ||
-        Boolean(spec.highlights?.some((h) => /\b(?:headphone jack|3\.5\s*mm)\b/i.test(h)))
-      );
+      if (conn.jack_3_5mm === true || hits(spec.highlights, /\b(?:headphone jack|3\.5\s*mm)\b/i))
+        return 'yes';
+      return bool(conn.jack_3_5mm);
     case 'microsd_slot':
-      return (
-        Boolean((spec.connectivity as Record<string, unknown> | undefined)?.card_slot) ||
-        Boolean(spec.highlights?.some((h) => /\b(?:microsd|card slot|expandable)\b/i.test(h)))
-      );
-    case 'network_5g':
-      return (
-        Boolean((spec.connectivity as Record<string, unknown> | undefined)?.network_5g) ||
+      if (conn.card_slot === true || hits(spec.highlights, /\b(?:microsd|card slot|expandable)\b/i))
+        return 'yes';
+      return bool(conn.card_slot);
+    case 'network_5g': {
+      const positive =
+        conn.network_5g === true ||
         /\b5g\b/i.test(entry.model) ||
         /\b5g\b/i.test(spec.chipset ?? '') ||
         /\b5g\b/i.test(entry.tagline ?? '') ||
-        Boolean(spec.highlights?.some((h) => /\b5g\b/i.test(h))) ||
+        hits(spec.highlights, /\b5g\b/i) ||
         /(?:tensor|snapdragon\s*[678]|a1[4-9]|a2\d|dimensity|exynos\s*(?:1[3-9]|2\d))/i.test(
           spec.chipset ?? '',
         ) ||
-        (entry.launchDate != null && entry.launchDate.getFullYear() >= 2022)
-      );
-    case 'water_resistance':
-      return (
-        Boolean(spec.ip_rating && /\b(?:ip6[789]|ipx[78])\b/i.test(spec.ip_rating)) ||
-        Boolean(
-          spec.highlights?.some((h) =>
-            /\b(?:water resistant|waterproof|ip6[789]|ipx[78])\b/i.test(h),
-          ),
-        )
-      );
-    case 'esim':
-      return (
-        Boolean(spec.connectivity?.sim && /esim/i.test(spec.connectivity.sim)) ||
-        Boolean(spec.highlights?.some((h) => /\besim\b/i.test(h))) ||
+        (entry.launchDate != null && entry.launchDate.getFullYear() >= 2022);
+      if (positive) return 'yes';
+      return conn.network_5g === false ? 'no' : 'unknown';
+    }
+    case 'water_resistance': {
+      if (spec.ip_rating) return /\b(?:ip6[789]|ipx[78])\b/i.test(spec.ip_rating) ? 'yes' : 'no';
+      return hits(spec.highlights, /\b(?:water resistant|waterproof|ip6[789]|ipx[78])\b/i)
+        ? 'yes'
+        : 'unknown';
+    }
+    case 'esim': {
+      const sim = spec.connectivity?.sim;
+      if (
+        (sim && /esim/i.test(sim)) ||
+        hits(spec.highlights, /\besim\b/i) ||
         (entry.brand.toLowerCase() === 'apple' &&
           entry.launchDate != null &&
           entry.launchDate.getFullYear() >= 2022) ||
         (entry.brand.toLowerCase() === 'google' &&
           entry.launchDate != null &&
           entry.launchDate.getFullYear() >= 2021)
-      );
-    case 'telephoto_camera':
-      return Boolean(
-        spec.rear_cameras?.some(
-          (c) =>
-            c.type === 'telephoto' ||
-            c.type === 'periscope' ||
-            (c.zoom && /\b(?:[2-9]|\d{2,})x\b/i.test(c.zoom)),
-        ),
-      );
-    case 'high_refresh_rate':
-      return (spec.display?.refresh_rate_hz ?? 60) >= 90;
-    case 'compact_size':
-      return (spec.display?.size_in ?? 7.0) <= 6.2;
+      )
+        return 'yes';
+      return sim ? 'no' : 'unknown';
+    }
+    case 'telephoto_camera': {
+      if (!spec.rear_cameras || spec.rear_cameras.length === 0) return 'unknown';
+      return spec.rear_cameras.some(
+        (c) =>
+          c.type === 'telephoto' ||
+          c.type === 'periscope' ||
+          (c.zoom && /\b(?:[2-9]|\d{2,})x\b/i.test(c.zoom)),
+      )
+        ? 'yes'
+        : 'no';
+    }
+    case 'high_refresh_rate': {
+      const hz = spec.display?.refresh_rate_hz;
+      return hz == null ? 'unknown' : hz >= 90 ? 'yes' : 'no';
+    }
+    case 'compact_size': {
+      const size = spec.display?.size_in;
+      return size == null ? 'unknown' : size <= 6.2 ? 'yes' : 'no';
+    }
     default:
-      return false;
+      return 'unknown';
   }
+}
+
+/** True only when the spec confirms the feature. Unknown is not true; use `featureStatus` to tell it from no. */
+export function evaluatePhoneHardwareFeature(
+  entry: PhoneCatalogEntry,
+  feature: RecognizedHardFeature,
+): boolean {
+  return featureStatus(entry, feature) === 'yes';
+}
+
+const ABSENCE_PREFIX = /^\s*(?:no|without|lacks?|lacking|missing|lack of|doesn'?t have)\s+/i;
+
+/**
+ * Reads a deal-breaker as a feature test. "no headphone jack" is a deal-breaker when the phone lacks the jack
+ * (`absenceIsDealBreaker`); a bare "wireless charging" is a deal-breaker when the phone has it. Terms the matrix does
+ * not recognize return `feature: 'unknown'`.
+ */
+export function parseDealBreaker(term: string): {
+  feature: RecognizedHardFeature;
+  absenceIsDealBreaker: boolean;
+} {
+  const absence = ABSENCE_PREFIX.test(term);
+  const feature = classifyHardFeature(term.replace(ABSENCE_PREFIX, ''));
+  return { feature, absenceIsDealBreaker: absence && feature !== 'unknown' };
+}
+
+export interface HardFeatureAssessment {
+  /** False when a must-have is confirmed missing or a deal-breaker is confirmed present. */
+  readonly passes: boolean;
+  /** Must-haves the spec confirms. */
+  readonly confirmed: readonly string[];
+  /** Must-haves the spec does not say anything about; the phone stays in, ranked lower. */
+  readonly unconfirmed: readonly string[];
+  /** Recognized deal-breakers the spec cannot settle; the phone stays in. */
+  readonly unverifiedDealBreakers: readonly string[];
+  /** Deal-breakers the matrix does not recognize, to be checked by substring only. */
+  readonly textDealBreakers: readonly string[];
+  /** What excluded the phone, when `passes` is false. */
+  readonly failed: readonly string[];
+}
+
+export function assessHardFeatures(
+  entry: PhoneCatalogEntry,
+  requirements: Pick<UserRequirements, 'must_haves' | 'deal_breakers'>,
+): HardFeatureAssessment {
+  const confirmed: string[] = [];
+  const unconfirmed: string[] = [];
+  const failed: string[] = [];
+  const unverifiedDealBreakers: string[] = [];
+  const textDealBreakers: string[] = [];
+
+  for (const term of requirements.must_haves) {
+    const feat = classifyHardFeature(term);
+    if (feat === 'unknown') {
+      failed.push(term); // Unrecognized must-haves are handled by the clarify path; they never pass here.
+      continue;
+    }
+    const status = featureStatus(entry, feat);
+    if (status === 'yes') confirmed.push(term);
+    else if (status === 'unknown') unconfirmed.push(term);
+    else failed.push(term);
+  }
+
+  for (const term of requirements.deal_breakers) {
+    const { feature, absenceIsDealBreaker } = parseDealBreaker(term);
+    // A platform deal-breaker ("iPhone") is a brand or OS exclusion, not a feature every phone has or lacks.
+    if (feature === 'unknown' || feature === 'platform') {
+      textDealBreakers.push(term);
+      continue;
+    }
+    const status = featureStatus(entry, feature);
+    if (status === 'unknown') unverifiedDealBreakers.push(term);
+    else if ((status === 'yes') !== absenceIsDealBreaker) failed.push(`deal_breaker:${term}`);
+  }
+
+  return {
+    passes: failed.length === 0,
+    confirmed,
+    unconfirmed,
+    unverifiedDealBreakers,
+    textDealBreakers,
+    failed,
+  };
 }
 
 export function passesVerifiedHardFeatures(
   entry: PhoneCatalogEntry,
   requirements: Pick<UserRequirements, 'must_haves' | 'deal_breakers'>,
 ): boolean {
-  if (unsupportedHardFeatures(requirements).length > 0) return false;
-  return requirements.must_haves.every((term) => {
-    const feat = classifyHardFeature(term);
-    return evaluatePhoneHardwareFeature(entry, feat);
-  });
+  return assessHardFeatures(entry, requirements).passes;
 }

@@ -39,6 +39,8 @@ export interface ApiPick {
   readonly localPrice: string | null;
   readonly localCurrency: string | null;
   readonly imageUrl: string | null;
+  readonly unconfirmedMustHaves?: readonly string[];
+  readonly unverifiedDealBreakers?: readonly string[];
   readonly trace?: RecommendPickTrace;
 }
 
@@ -738,6 +740,16 @@ function RecommendationCard({
         </div>
         <div>
           <p className="text-muted-foreground text-sm leading-6">{pick.summary}</p>
+          {pick.unconfirmedMustHaves && pick.unconfirmedMustHaves.length > 0 ? (
+            <p className="text-muted-foreground mt-2 text-xs leading-5" data-testid="unconfirmed">
+              Couldn&apos;t confirm: {pick.unconfirmedMustHaves.join(', ')}
+            </p>
+          ) : null}
+          {pick.unverifiedDealBreakers && pick.unverifiedDealBreakers.length > 0 ? (
+            <p className="text-muted-foreground mt-1 text-xs leading-5">
+              Couldn&apos;t rule out: {pick.unverifiedDealBreakers.join(', ')}
+            </p>
+          ) : null}
           <div className="mt-5 flex items-center justify-between gap-3">
             <span className="text-primary inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.18em] uppercase">
               Phone details

@@ -28,6 +28,7 @@ import type { AspectDefinitionRow } from '@/services/scorecard/types';
 import { getCachedRecommendationCatalog, shouldEmbedForRegion } from './catalog-cache';
 import { getCachedAspectDefinitions } from './aspect-definitions-cache';
 import { extractUserRequirements } from './extract-requirements';
+import { loadExchangeRates } from '@/services/catalog/exchange-rates';
 import { aspectsByWeight, rankCandidates, type RankResult, type ScoredCandidate } from './match';
 import { detectRefineIntent } from './refine-intent';
 import type { UserRequirements } from './requirements-schema';
@@ -52,6 +53,10 @@ export type RecommendApiPick = {
   readonly localCurrency: string | null;
   /** `phones.image_url` */
   readonly imageUrl: string | null;
+  /** Must-haves the catalog spec does not settle: the page says "couldn't confirm ...". Plan 35 WP-26. */
+  readonly unconfirmedMustHaves?: readonly string[];
+  /** Deal-breakers the spec cannot rule out. */
+  readonly unverifiedDealBreakers?: readonly string[];
   readonly trace?: RecommendPickTrace;
 };
 
@@ -259,6 +264,9 @@ export async function runRecommendationPipeline(input: {
     );
   }
 
+  // Budgets are normalized with rates from the `exchange_rates` table (static table as fallback).
+  const exchangeRates = await loadExchangeRates(input.db);
+
   let picks: readonly ScoredCandidate[] = [];
   let rankResult: RankResult | null = null;
   let refined = false;
@@ -271,6 +279,7 @@ export async function runRecommendationPipeline(input: {
         rankCandidates(narrowed, requirements, defaultW, {
           queryEmbedding,
           refined: true,
+          exchangeRates,
         });
       const res = input.timer
         ? await input.timer.time('rank', runRankRefined)
@@ -307,7 +316,7 @@ export async function runRecommendationPipeline(input: {
 
   if (!refined) {
     const runRankFull = async () =>
-      rankCandidates(fullCatalog, requirements, defaultW, { queryEmbedding });
+      rankCandidates(fullCatalog, requirements, defaultW, { queryEmbedding, exchangeRates });
     const res = input.timer ? await input.timer.time('rank', runRankFull) : await runRankFull();
     picks = res.picks;
     rankResult = res;

@@ -5,6 +5,8 @@ import { PhoneSpecSchema, type PhoneSpec } from '@/features/phones/schema';
 import { makePoliteHttp } from '@/services/ingest/http';
 import { NotFoundError } from '@/lib/errors';
 
+import { mergeGsmarenaSpecs, parseGsmarenaRows } from './gsmarena-parse';
+
 const GSMARENA_HOST = 'www.gsmarena.com';
 // GSMArena limits requests, 15 per min is a safe budget.
 const http = makePoliteHttp({
@@ -75,9 +77,12 @@ export async function fetchGsmarenaSpecs(
     // If fewer than 5 specs, something went wrong — don't waste an LLM call.
     if (specs.length < 5) return null;
 
-    const prompt = `Extract phone specifications from the following GSMArena data into the required JSON schema. 
-If a field is missing, omit it or use a default where appropriate.
-If wattage is missing but fast charging is supported, leave watts blank or 0.
+    // Battery, charging, display, NFC, jack, card slot, IP rating, weight and dimensions are read by fixed rules
+    // (Plan 35 WP-26); the model only fills what is left, and never writes 0 for a value the page does not state.
+    const parsed = parseGsmarenaRows(specs);
+    const prompt = `Extract phone specifications from the following GSMArena data into the required JSON schema.
+If a field is not stated, omit it. Never write 0, false or an empty value for something the data does not state:
+an omitted field means unknown, and 0 or false means the data says the phone has none.
 GSMArena Data:
 ${JSON.stringify(specs, null, 2)}`;
 
@@ -98,7 +103,7 @@ ${JSON.stringify(specs, null, 2)}`;
       },
     });
 
-    return value;
+    return mergeGsmarenaSpecs(value, parsed);
   } catch (err) {
     if (err instanceof NotFoundError && String(err.message).includes('robots.txt disallowed')) {
       return null;

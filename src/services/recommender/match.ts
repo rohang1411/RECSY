@@ -32,7 +32,7 @@ import {
 } from './constants';
 import type { PhoneCatalogEntry } from './catalog';
 import type { UserRequirements } from './requirements-schema';
-import { passesVerifiedHardFeatures } from './hard-features';
+import { assessHardFeatures, passesVerifiedHardFeatures } from './hard-features';
 import {
   detectPlatformPreferenceFromRequirements,
   isPlatformRequirement,
@@ -55,7 +55,14 @@ export interface ScoredCandidate {
   readonly aspectConfidences?: ReadonlyMap<AspectName, number>;
   readonly specSemanticBonus?: number;
   readonly brandBonus?: number;
+  /** Must-haves the catalog spec does not settle ("couldn't confirm wireless charging"). Plan 35 WP-26. */
+  readonly unconfirmedMustHaves?: readonly string[];
+  /** Recognized deal-breakers the spec cannot settle; the phone is shown but not cleared of them. */
+  readonly unverifiedDealBreakers?: readonly string[];
 }
+
+/** Share of a must-have's weight an unconfirmed (unknown) feature keeps; confirmed counts 1, confirmed missing excludes. */
+export const UNCONFIRMED_MUST_HAVE_CREDIT = 0.5;
 
 /**
  * Scores this close are effectively indistinguishable given the weighting
@@ -102,6 +109,19 @@ export function buildSearchHaystack(entry: PhoneCatalogEntry): string {
     ...(spec?.highlights ?? []),
   ];
   return parts.join(' ').toLowerCase();
+}
+
+/** Form-factor limits the requirements set but the catalog spec cannot check because the value is missing. */
+export function formFactorUnknowns(
+  entry: PhoneCatalogEntry,
+  requirements: UserRequirements,
+): string[] {
+  const ff = requirements.form_factor;
+  const out: string[] = [];
+  if (ff?.weight_max_g != null && entry.spec?.weight_g == null)
+    out.push(`weight under ${ff.weight_max_g} g`);
+  if (ff?.screen_size_range_in && !entry.spec?.display?.size_in) out.push('screen size');
+  return out;
 }
 
 export function dealBreakerHit(haystack: string, dealBreakers: readonly string[]): boolean {
@@ -179,12 +199,13 @@ export function passesHardFilters(
     if (!spec?.foldable) return false;
   }
 
-  if (ff?.weight_max_g != null) {
-    if (spec?.weight_g == null || spec.weight_g > ff.weight_max_g) return false;
+  // A missing weight or screen size means "not recorded", not "fails the limit": the phone stays in and is
+  // reported as unconfirmed (see `formFactorUnknowns`). Only a recorded value outside the limit excludes it.
+  if (ff?.weight_max_g != null && spec?.weight_g != null) {
+    if (spec.weight_g > ff.weight_max_g) return false;
   }
 
-  if (ff?.screen_size_range_in) {
-    if (!spec?.display?.size_in) return false;
+  if (ff?.screen_size_range_in && spec?.display?.size_in) {
     const [a, b] = ff.screen_size_range_in;
     const lo = Math.min(a, b);
     const hi = Math.max(a, b);
@@ -571,7 +592,18 @@ function scoreEntry(entry: PhoneCatalogEntry, ctx: ScoringContext): ScoredCandid
   const haystack = buildSearchHaystack(entry);
   let score = weightedAspectScore(entry.aspectScores, ctx.weights, entry.aspectConfidences);
   const scoringMustHaves = ctx.requirements.must_haves.filter((m) => !isPlatformRequirement(m));
-  const ratio = mustHaveMatchRatio(haystack, scoringMustHaves);
+  const assessment = assessHardFeatures(entry, ctx.requirements);
+  const unconfirmedSet = new Set(assessment.unconfirmed);
+  // Matrix-confirmed must-haves count fully, unconfirmed ones count UNCONFIRMED_MUST_HAVE_CREDIT, so a phone that
+  // is known to match ranks above one that might. Other must-haves keep the text match.
+  const ratio =
+    scoringMustHaves.length === 0
+      ? 1
+      : scoringMustHaves.reduce((sum, m) => {
+          if (unconfirmedSet.has(m)) return sum + UNCONFIRMED_MUST_HAVE_CREDIT;
+          if (assessment.confirmed.includes(m)) return sum + 1;
+          return sum + mustHaveMatchRatio(haystack, [m]);
+        }, 0) / scoringMustHaves.length;
   score = score * (0.72 + 0.28 * ratio);
   const specBonus = specSemanticBonus(entry, ctx.queryEmbedding);
   score += specBonus;
@@ -644,6 +676,11 @@ function scoreEntry(entry: PhoneCatalogEntry, ctx: ScoringContext): ScoredCandid
     aspectConfidences: entry.aspectConfidences,
     specSemanticBonus: specBonus,
     brandBonus,
+    unconfirmedMustHaves: [
+      ...assessment.unconfirmed.filter((m) => !isPlatformRequirement(m)),
+      ...formFactorUnknowns(entry, ctx.requirements),
+    ],
+    unverifiedDealBreakers: assessment.unverifiedDealBreakers,
   };
 }
 
@@ -661,7 +698,9 @@ function collectScored(
   for (const entry of catalog) {
     if (!passesHardFilters(entry, ctx.requirements, filterOpts)) continue;
     const haystack = buildSearchHaystack(entry);
-    if (dealBreakerHit(haystack, ctx.requirements.deal_breakers)) continue;
+    // Deal-breakers the matrix recognizes were settled by `passesHardFilters`; the rest are substring checks.
+    const textDealBreakers = assessHardFeatures(entry, ctx.requirements).textDealBreakers;
+    if (dealBreakerHit(haystack, textDealBreakers)) continue;
     out.push(scoreEntry(entry, ctx));
   }
   out.sort((a, b) => b.score - a.score);
