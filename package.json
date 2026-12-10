@@ -47,6 +47,7 @@
     "ci:retrieval-fixture": "tsx scripts/seed-retrieval-eval-fixture.ts",
     "eval:retrieval": "tsx --import ./scripts/load-env.mjs scripts/eval-retrieval.ts",
     "eval:scorecard": "tsx --import ./scripts/load-env.mjs scripts/eval-scorecard.ts",
+    "eval:simulator": "tsx --import ./scripts/load-env.mjs scripts/eval-simulator.ts",
     "eval:recommender": "tsx --import ./scripts/load-env.mjs scripts/eval-recommender.ts",
     "eval:answers": "tsx --import ./scripts/load-env.mjs scripts/eval-answers.ts",
     "eval:retrieval:v3": "tsx --import ./scripts/load-env.mjs scripts/eval-retrieval-v3.ts",
