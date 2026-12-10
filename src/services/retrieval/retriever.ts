@@ -28,7 +28,7 @@ import { enforceSourceCoverage } from './coverage';
 import { llmRerankChunkOrder, mergeLlmHeadWithMmrTail } from './llm-rerank';
 import { mmrRerank } from './mmr';
 import { reciprocalRankFusion } from './rrf';
-import { quarantinedChunkIds } from './source-quality';
+import { isQuarantined } from './source-quality';
 import { batchFetchChunkEmbeddings } from './vector-cache';
 import type {
   RetrievalDebug,
@@ -150,14 +150,12 @@ export class HybridRetriever {
     const excludedChunkIds = [
       ...new Set(
         [...vectorResult.chunks, ...ftsResult.chunks]
-          .filter((chunk) => quarantinedChunkIds.has(chunk.chunkId))
+          .filter((chunk) => isQuarantined(chunk))
           .map((chunk) => chunk.chunkId),
       ),
     ];
-    const vectorChunks = vectorResult.chunks.filter(
-      (chunk) => !quarantinedChunkIds.has(chunk.chunkId),
-    );
-    const ftsChunks = ftsResult.chunks.filter((chunk) => !quarantinedChunkIds.has(chunk.chunkId));
+    const vectorChunks = vectorResult.chunks.filter((chunk) => !isQuarantined(chunk));
+    const ftsChunks = ftsResult.chunks.filter((chunk) => !isQuarantined(chunk));
     const sourceQuality = { ms: performance.now() - qualityStart, excludedChunkIds };
     const vectorMs = vectorResult.ms;
     const ftsMs = ftsResult.ms;
