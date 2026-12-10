@@ -8,6 +8,8 @@
 
 import type { RetrievalResult } from '@/services/retrieval/types';
 
+import { abstentionModel, scoreWithModel, type AbstentionModelFile } from './abstention-model';
+
 export const CRAG_SIMILARITY_THRESHOLD = 0.72;
 
 export interface CragGateResult {
@@ -16,7 +18,14 @@ export interface CragGateResult {
   readonly reason?: string;
 }
 
-export function evaluateRetrievalConfidence(retrieval: RetrievalResult): CragGateResult {
+/**
+ * Plan 35 WP-22: when a fitted model with a run ID is checked in, abstain on its calibrated probability; otherwise
+ * keep the original rule below. `model` is a parameter so tests can supply one.
+ */
+export function evaluateRetrievalConfidence(
+  retrieval: RetrievalResult,
+  model: AbstentionModelFile | null = abstentionModel,
+): CragGateResult {
   if (retrieval.chunks.length === 0) {
     return { action: 'abstain', maxSimilarity: 0, reason: 'zero_chunks' };
   }
@@ -37,6 +46,23 @@ export function evaluateRetrievalConfidence(retrieval: RetrievalResult): CragGat
     );
 
   const ftsHits = retrieval.debug?.fts?.count ?? 0;
+
+  if (model) {
+    const decision = scoreWithModel(model, {
+      vectorMax: retrieval.debug?.vector?.maxSimilarity ?? maxSim,
+      vectorThird: retrieval.debug?.vector?.thirdSimilarity,
+      ftsCount: ftsHits,
+      ftsTopRank: retrieval.debug?.fts?.topRank,
+      chunkCount: retrieval.chunks.length,
+    });
+    return decision.abstain
+      ? {
+          action: 'abstain',
+          maxSimilarity: maxSim,
+          reason: `calibrated_probability (p=${decision.pAnswerable.toFixed(3)} < ${model.threshold.toFixed(3)})`,
+        }
+      : { action: 'synthesize', maxSimilarity: maxSim };
+  }
 
   if (maxSim >= CRAG_SIMILARITY_THRESHOLD || ftsHits > 0) {
     return { action: 'synthesize', maxSimilarity: maxSim };

@@ -49,6 +49,7 @@
     "eval:scorecard": "tsx --import ./scripts/load-env.mjs scripts/eval-scorecard.ts",
     "eval:simulator": "tsx --import ./scripts/load-env.mjs scripts/eval-simulator.ts",
     "ingest:reembed": "tsx --import ./scripts/load-env.mjs scripts/ingest-reembed.ts",
+    "eval:tuning": "tsx --import ./scripts/load-env.mjs scripts/eval-tuning.ts",
     "eval:recommender": "tsx --import ./scripts/load-env.mjs scripts/eval-recommender.ts",
     "eval:answers": "tsx --import ./scripts/load-env.mjs scripts/eval-answers.ts",
     "eval:retrieval:v3": "tsx --import ./scripts/load-env.mjs scripts/eval-retrieval-v3.ts",

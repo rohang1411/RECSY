@@ -105,6 +105,8 @@ export interface RetrievalOptions {
    * tail matter less.
    */
   readonly rrfK?: number;
+  /** Per-retriever RRF weights (Plan 35 WP-22). Default 0.7 vector, 0.3 FTS. */
+  readonly retrieverWeights?: { readonly vector: number; readonly fts: number };
   /** MMR λ ∈ [0, 1]. Default 0.6. 1.0 = pure relevance, 0.0 = pure diversity. */
   readonly mmrLambda?: number;
   /**
@@ -130,6 +132,7 @@ export const DEFAULT_OPTIONS = {
   kPerRetriever: 30,
   targetResults: 8,
   rrfK: 60,
+  retrieverWeights: { vector: 0.7, fts: 0.3 },
   mmrLambda: 0.6,
   minDistinctSources: 3,
   rerank: 'off',
@@ -154,9 +157,17 @@ export interface RetrievalDebug {
     readonly count: number;
     readonly ms: number;
     readonly maxSimilarity?: number;
+    /** Third-best vector similarity (Plan 35 WP-22 abstention feature); absent with fewer than 3 hits. */
+    readonly thirdSimilarity?: number;
     readonly error?: string;
   };
-  readonly fts: { readonly count: number; readonly ms: number; readonly error?: string };
+  readonly fts: {
+    readonly count: number;
+    readonly ms: number;
+    /** Best `ts_rank_cd` score among FTS hits (Plan 35 WP-22 abstention feature). */
+    readonly topRank?: number;
+    readonly error?: string;
+  };
   readonly rrf: { readonly count: number; readonly ms: number };
   readonly mmr: { readonly count: number; readonly ms: number };
   readonly coverage: { readonly sourceCount: number; readonly relaxed: boolean };
