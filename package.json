@@ -114,6 +114,7 @@
   "dependencies": {
     "@ai-sdk/google": "^3.0.64",
     "@mozilla/readability": "^0.6.0",
+    "@opentelemetry/api": "1.9.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.103.3",
     "@t3-oss/env-nextjs": "^0.13.11",

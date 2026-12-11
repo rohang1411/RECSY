@@ -4,6 +4,7 @@ import { ModelGatewayProvider } from './index';
 import type { CascadeExecutor } from './cascade-executor';
 import type { ChatResult, StructuredResult } from '../types';
 import * as usageModule from '../usage';
+import { MODEL_PRICING_MAP } from '@/services/metering/pricing';
 
 describe('ModelGatewayProvider', () => {
   beforeEach(() => {
@@ -163,5 +164,51 @@ describe('ModelGatewayProvider', () => {
         outputTokens: 50,
       }),
     );
+  });
+
+  it('records first-text time and a priced cost for a stream (Plan 35 WP-31)', async () => {
+    const usageSpy = vi.spyOn(usageModule, 'recordLlmUsageEvent').mockResolvedValue();
+    const gateway = new ModelGatewayProvider();
+    const executor = (gateway as unknown as { executor: CascadeExecutor }).executor;
+    vi.spyOn(executor, 'executeStream').mockImplementation(async function* () {
+      yield { type: 'text-delta', textDelta: 'first' };
+      yield {
+        type: 'finish',
+        model: 'gemini-3-flash-preview',
+        usage: { tokensIn: 1_000_000, tokensOut: 0 },
+      };
+    });
+    for await (const delta of gateway.chatStream({
+      model: 'default',
+      messages: [{ role: 'user', content: 'x' }],
+      taskClass: 'GROUNDED_SYNTHESIS',
+    })) {
+      void delta;
+    }
+    const metadata = usageSpy.mock.calls[0]![0].usageContext?.metadata as Record<string, unknown>;
+    expect(typeof metadata.ttftMs).toBe('number');
+    // 1M input tokens at the table's price for this model.
+    expect(metadata.costMicros).toBe(MODEL_PRICING_MAP['gemini-3-flash-preview']!.inPerMTok);
+    expect(metadata.priceVersion).toEqual(expect.any(String));
+  });
+
+  it('records no cost, not a guessed one, for a model missing from the price table', async () => {
+    const usageSpy = vi.spyOn(usageModule, 'recordLlmUsageEvent').mockResolvedValue();
+    const gateway = new ModelGatewayProvider();
+    const executor = (gateway as unknown as { executor: CascadeExecutor }).executor;
+    vi.spyOn(executor, 'executeChat').mockResolvedValueOnce({
+      text: 'a',
+      usage: { tokensIn: 10, tokensOut: 10 },
+      model: 'model-not-in-the-table',
+      cached: false,
+    });
+    await gateway.chat({
+      model: 'default',
+      messages: [{ role: 'user', content: 'x' }],
+      taskClass: 'GROUNDED_SYNTHESIS',
+    });
+    const metadata = usageSpy.mock.calls[0]![0].usageContext?.metadata as Record<string, unknown>;
+    expect(metadata.costMicros).toBeNull();
+    expect(metadata.priceVersion).toBeNull();
   });
 });

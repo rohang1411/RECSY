@@ -13,6 +13,9 @@ vi.mock('@/services/internal/database-dashboard', () => ({
 vi.mock('@/services/internal/llm-usage-monitor', () => ({
   loadLlmUsageMonitorData: loaders.usage,
 }));
+vi.mock('@/services/internal/llm-performance', () => ({
+  loadLlmPerformance: vi.fn().mockResolvedValue({ rows: [], events: 0, days: 7 }),
+}));
 vi.mock('@/services/internal/pipeline-run-monitor', () => ({
   loadAllUnifiedPipelineRuns: loaders.runs,
 }));

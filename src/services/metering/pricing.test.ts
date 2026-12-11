@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MODEL_PRICING_MAP, estimateQueryCostMicros } from './pricing';
+import {
+  MODEL_PRICING_MAP,
+  PRICE_TABLE_VERSION,
+  estimateQueryCostMicros,
+  listCostMicros,
+} from './pricing';
 import { DEFAULT_TIER_MODEL_POOLS } from '@/services/llm/gateway/task-profiles';
 
 describe('Metering Pricing Model Map', () => {
@@ -27,5 +32,12 @@ describe('Metering Pricing Model Map', () => {
   it('handles zero tokens and null model gracefully', () => {
     expect(estimateQueryCostMicros(null, 0, 0)).toBe(0);
     expect(estimateQueryCostMicros('unknown-model', 1000, 1000)).toBeGreaterThan(0);
+  });
+
+  it('listCostMicros prices a known model and returns null for an unknown one', () => {
+    expect(listCostMicros('gpt-4o-mini', 1000, 500)).toBe(450);
+    expect(listCostMicros('model-not-in-table', 1000, 500)).toBeNull();
+    expect(listCostMicros(null, 1000, 500)).toBeNull();
+    expect(PRICE_TABLE_VERSION.length).toBeGreaterThan(0);
   });
 });
