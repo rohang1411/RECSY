@@ -161,3 +161,7 @@
 ### 2026-12-09 — Private eval store and eval call budget
 
 - Added `src/services/eval/private-store/` (local versioned eval folder outside the repo, immutable dataset versions with hashed manifests, config snapshots, verify) and a ledger-backed call budget for D6, plus `pnpm eval:store`. Owner decisions D1 to D8 are recorded in Plan 35 section 3 notes and project memory; D7 is a local folder, not a private repo or CI. See [eval README](../../eval/README.md#private-eval-store-and-call-budget-plan-35-d6-d7).
+
+### 2026-12-12 — RECSY v3 project context document
+
+- Added `docs/RECSY_V3_PROJECT_CONTEXT.md`: a dated knowledge-transfer snapshot (verified against master at `7983b37`) with a register of what v2 got wrong and how each item was fixed, the Plan 35 work-package ledger, a measured versus not-measured ledger, resume claim and do-not-claim lists, and a v2 to v3 section map. The v2 file and the project-folder copies are unchanged. No metric is stated as a result; the retracted figures appear only in a labeled table.
