@@ -346,29 +346,42 @@ async function cmdLabel() {
   const callLog = file(`calls-${name}.jsonl`);
   mkdirSync(path.dirname(callLog), { recursive: true });
   let t = Date.now();
-  let r;
+  // Workers label disjoint shares of the batches in one process, so one call budget and one pacer serve them all.
+  const workers = Math.max(1, num('concurrency', 1));
+  const judge = judgeClient(name, (call) => appendJsonLine(callLog, call));
+  const pacer = new RequestPacer(rpm, j.tpm, Date.now, sleep);
+  let written = 0;
+  let results;
   try {
-    r = await labelBatches({
-      judge: judgeClient(name, (call) => appendJsonLine(callLog, call)),
-      budget,
-      pool: 'wp10-oneoff',
-      ledgerFile: file(`labels-${name}.jsonl`),
-      batches,
-      maxCalls: opt('max-calls') ? Number(opt('max-calls')) : undefined,
-      onBatch: (n) => {
-        if (n % 25 === 0) {
-          checkpoint(`chore: ${name} label checkpoint`);
-          out(`${name}: ${n} batches labeled this run`);
-        }
-      },
-      pacer: new RequestPacer(rpm, j.tpm, Date.now, sleep),
-    });
+    results = await Promise.all(
+      Array.from({ length: workers }, (_, w) =>
+        labelBatches({
+          judge,
+          budget,
+          pool: 'wp10-oneoff',
+          ledgerFile: file(`labels-${name}.jsonl`),
+          batches: batches.filter((_batch, i) => i % workers === w),
+          maxCalls: opt('max-calls') ? Number(opt('max-calls')) : undefined,
+          onBatch: () => {
+            written += 1;
+            if (written % 25 === 0) {
+              checkpoint(`chore: ${name} label checkpoint`);
+              out(`${name}: ${written} batches labeled this run`);
+            }
+          },
+          pacer,
+        }),
+      ),
+    );
   } finally {
     checkpoint(`chore: ${name} label checkpoint`);
   }
+  const sum = (k: 'batchesDone' | 'batchesSkipped' | 'batchesFailed' | 'callsUsed') =>
+    results.reduce((n, r) => n + r[k], 0);
+  const reasons = [...new Set(results.map((r) => r.stoppedBecause))].join(', ');
   t = Date.now() - t;
   out(
-    `Stopped: ${r.stoppedBecause}. Done ${r.batchesDone}, skipped ${r.batchesSkipped}, failed ${r.batchesFailed}, calls ${r.callsUsed}, ${Math.round(t / 1000)} s. Rerun the same command to resume.`,
+    `Stopped: ${reasons}. Done ${sum('batchesDone')}, skipped ${sum('batchesSkipped')}, failed ${sum('batchesFailed')}, calls ${sum('callsUsed')}, ${Math.round(t / 1000)} s. Rerun the same command to resume.`,
   );
 }
 
@@ -666,7 +679,7 @@ async function main() {
       return cmdBuild();
     default:
       out(
-        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank (pool); --batch --max-calls --daily-cap --rpm (label); --embed-rpm (pool); --fraction --seed --force --partial (review build); --record (review report); --count (review second).',
+        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank (pool); --batch --max-calls --daily-cap --rpm --concurrency (label); --embed-rpm (pool); --fraction --seed --force --partial (review build); --record (review report); --count (review second).',
       );
       process.exitCode = cmd ? 1 : 0;
   }

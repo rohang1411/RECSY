@@ -151,6 +151,8 @@ export function createOpenAiCompatClient(opts: {
   model: string;
   fetch?: typeof fetch;
   maxTokens?: number;
+  /** Gives up on a request after this long (default 120 s). Reasoning models need more. */
+  timeoutMs?: number;
   reasoningEffort?: 'low' | 'medium' | 'high';
   onCall?: (call: JudgeCall) => void;
 }): JudgeClient {
@@ -178,7 +180,7 @@ export function createOpenAiCompatClient(opts: {
             max_tokens: opts.maxTokens ?? 1500,
             ...(opts.reasoningEffort ? { reasoning_effort: opts.reasoningEffort } : {}),
           }),
-          signal: AbortSignal.timeout(120_000),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
         });
         raw = await res.text();
       } catch (e) {
