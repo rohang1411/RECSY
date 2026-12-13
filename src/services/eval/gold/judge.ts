@@ -9,20 +9,36 @@
  * Several passages for one query go in a single request (listwise), in a seeded random order per judge, so
  * that position effects can be checked afterwards (`positionBias`) and so that free-tier request limits stretch
  * further. Temperature 0. Every call reserves from the `CallBudget` first. A provider daily limit, the budget
- * cap or repeated 429s stop the run cleanly; rerunning resumes from the ledger, which is an append-only JSONL
- * file in the private store. Passage and query text are private data and never logged. The judge must come
+ * cap, repeated 429s or a provider that keeps failing (5xx, timeout, network) stop the run cleanly; rerunning
+ * resumes from the ledger, which is an append-only JSONL file in the private store. A line cut short by a crash
+ * is ignored and its batch is labeled again. Passage and query text are private data and never logged. The judge must come
  * from a different model family than the answer generator (Gemini), which the caller chooses.
  *
  * Used by: `scripts/eval-gold.ts` (label command).
  */
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+} from 'node:fs';
 import path from 'node:path';
 
 import { seededRandom } from './agreement';
 import { type CallBudget, EvalBudgetExceededError } from '../private-store/call-budget';
 
 export const PROMPT_VERSION = 'judge-v1';
+
+/**
+ * Longest passage text sent to the judge. Above the longest corpus chunk measured (5,594 characters), because a
+ * judge that sees only the start of a passage can grade an answering passage as irrelevant.
+ */
+export const JUDGE_MAX_CHARS = 6000;
 
 export const JUDGE_SYSTEM = `You grade how well a passage answers a user's question about phones.
 Use only the passage text; do not use outside knowledge. Grades:
@@ -41,7 +57,7 @@ export interface JudgePassage {
 export function buildJudgePrompt(
   query: string,
   passages: readonly JudgePassage[],
-  maxChars = 1200,
+  maxChars = JUDGE_MAX_CHARS,
 ): { system: string; user: string } {
   const body = passages
     .map((p, i) => `[Passage ${i + 1}]\n${p.text.slice(0, maxChars)}`)
@@ -53,7 +69,7 @@ export function buildJudgePrompt(
 }
 
 /** Hash of the system prompt and the user template, recorded in every run record. */
-export function promptHash(maxChars = 1200): string {
+export function promptHash(maxChars = JUDGE_MAX_CHARS): string {
   return createHash('sha256')
     .update(`${PROMPT_VERSION}\n${JUDGE_SYSTEM}\nmaxChars=${maxChars}`)
     .digest('hex');
@@ -102,6 +118,26 @@ export class JudgeRateLimitError extends Error {
   }
 }
 
+/** A provider or transport failure that may pass if the call is made again. */
+export class JudgeTransientError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'JudgeTransientError';
+  }
+}
+
+/** What one request cost and how it ended. Holds no prompt, passage or key. */
+export interface JudgeCall {
+  readonly at: string;
+  /** HTTP status, or null when no response arrived. */
+  readonly status: number | null;
+  readonly ms: number;
+  readonly usage?: unknown;
+  readonly finishReason?: string | null;
+  /** Rate-limit and retry headers the provider sent. */
+  readonly rateHeaders?: Readonly<Record<string, string>>;
+}
+
 export interface JudgeClient {
   readonly name: string;
   readonly model: string;
@@ -115,38 +151,75 @@ export function createOpenAiCompatClient(opts: {
   model: string;
   fetch?: typeof fetch;
   maxTokens?: number;
+  /** Gives up on a request after this long (default 120 s). Reasoning models need more. */
+  timeoutMs?: number;
   reasoningEffort?: 'low' | 'medium' | 'high';
+  onCall?: (call: JudgeCall) => void;
 }): JudgeClient {
   const doFetch = opts.fetch ?? fetch;
   return {
     name: opts.name,
     model: opts.model,
     async complete(prompt) {
-      const res = await doFetch(`${opts.baseUrl.replace(/\/$/, '')}/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${opts.apiKey}` },
-        body: JSON.stringify({
-          model: opts.model,
-          messages: [
-            { role: 'system', content: prompt.system },
-            { role: 'user', content: prompt.user },
-          ],
-          temperature: 0,
-          max_tokens: opts.maxTokens ?? 1500,
-          ...(opts.reasoningEffort ? { reasoning_effort: opts.reasoningEffort } : {}),
-        }),
-        signal: AbortSignal.timeout(120_000),
-      });
+      const started = Date.now();
+      const report = (call: Omit<JudgeCall, 'at' | 'ms'>) =>
+        opts.onCall?.({ at: new Date().toISOString(), ms: Date.now() - started, ...call });
+      let res: Response;
+      let raw: string;
+      try {
+        res = await doFetch(`${opts.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${opts.apiKey}` },
+          body: JSON.stringify({
+            model: opts.model,
+            messages: [
+              { role: 'system', content: prompt.system },
+              { role: 'user', content: prompt.user },
+            ],
+            temperature: 0,
+            max_tokens: opts.maxTokens ?? 1500,
+            ...(opts.reasoningEffort ? { reasoning_effort: opts.reasoningEffort } : {}),
+          }),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
+        });
+        raw = await res.text();
+      } catch (e) {
+        report({ status: null });
+        throw new JudgeTransientError(`Judge ${opts.name} request failed: ${(e as Error).name}`);
+      }
+      const rateHeaders = Object.fromEntries(
+        [...res.headers].filter(([k]) => /ratelimit|retry-after/i.test(k)),
+      );
       if (res.status === 429) {
+        report({ status: 429, rateHeaders });
         const retry = Number(res.headers.get('retry-after'));
-        const body = await res.text().catch(() => '');
         throw new JudgeRateLimitError(
           Number.isFinite(retry) && retry > 0 ? retry : null,
-          /per day|\(RPD\)|\(TPD\)/i.test(body),
+          /per day|\(RPD\)|\(TPD\)/i.test(raw),
         );
       }
-      if (!res.ok) throw new Error(`Judge ${opts.name} failed with HTTP ${res.status}`);
-      const json = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
+      if (!res.ok) {
+        report({ status: res.status, rateHeaders });
+        const message = `Judge ${opts.name} failed with HTTP ${res.status}`;
+        if (res.status === 408 || res.status >= 500) throw new JudgeTransientError(message);
+        throw new Error(message);
+      }
+      let json: {
+        choices?: { message?: { content?: string | null }; finish_reason?: string | null }[];
+        usage?: unknown;
+      };
+      try {
+        json = JSON.parse(raw) as typeof json;
+      } catch {
+        report({ status: res.status, rateHeaders });
+        throw new JudgeTransientError(`Judge ${opts.name} returned a body that is not JSON`);
+      }
+      report({
+        status: res.status,
+        rateHeaders,
+        usage: json.usage,
+        finishReason: json.choices?.[0]?.finish_reason ?? null,
+      });
       return json.choices?.[0]?.message?.content ?? '';
     },
   };
@@ -203,13 +276,42 @@ export const batchId = (queryId: string, keys: readonly string[]) =>
 
 export function readLedger(file: string): (LedgerRecord & { batch: string })[] {
   if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as LedgerRecord & { batch: string });
+  const records: (LedgerRecord & { batch: string })[] = [];
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue;
+    try {
+      records.push(JSON.parse(line) as LedgerRecord & { batch: string });
+    } catch {
+      // A crash can cut a line short. Its batch counts as not done, so it is labeled again.
+    }
+  }
+  return records;
 }
 
-export type StopReason = 'done' | 'budget' | 'daily-limit' | 'rate-limit' | 'repeated-bad-output';
+/** Appends one JSONL record, first ending any line a crash left unfinished. */
+export function appendJsonLine(file: string, record: unknown): void {
+  let prefix = '';
+  if (existsSync(file)) {
+    const fd = openSync(file, 'r');
+    try {
+      const { size } = fstatSync(fd);
+      const last = Buffer.alloc(1);
+      if (size > 0 && readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10) prefix = '\n';
+    } finally {
+      closeSync(fd);
+    }
+  }
+  appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`);
+}
+
+export type StopReason =
+  | 'done'
+  | 'budget'
+  | 'daily-limit'
+  | 'rate-limit'
+  | 'repeated-bad-output'
+  | 'provider-error'
+  | 'max-calls';
 
 export interface LabelRunResult {
   readonly stoppedBecause: StopReason;
@@ -231,6 +333,12 @@ export interface LabelOptions {
   readonly sleep?: (ms: number) => Promise<void>;
   /** Waits for a short 429 up to this many times per batch before stopping. */
   readonly maxRateRetries?: number;
+  /** Retries a transient failure this many times per batch, with growing waits, before stopping. */
+  readonly maxTransientRetries?: number;
+  /** Stop after this many calls in this run. Finished batches do not count. */
+  readonly maxCalls?: number;
+  /** Runs after each batch is written, for checkpoints and progress. */
+  readonly onBatch?: (batchesDone: number) => void;
   readonly now?: () => Date;
 }
 
@@ -280,7 +388,9 @@ export async function labelBatches(opts: LabelOptions): Promise<LabelRunResult> 
     const prompt = buildJudgePrompt(b.query, order, opts.maxChars);
     let grades: number[] | null = null;
     let rateRetries = 0;
+    let transientRetries = 0;
     for (let attempt = 0; attempt < 2 && grades === null; ) {
+      if (opts.maxCalls !== undefined && callsUsed >= opts.maxCalls) return stop('max-calls');
       try {
         opts.budget.reserve(opts.pool, 1);
       } catch (e) {
@@ -299,6 +409,12 @@ export async function labelBatches(opts: LabelOptions): Promise<LabelRunResult> 
           if (rateRetries > (opts.maxRateRetries ?? 3)) return stop('rate-limit');
           await sleep(((e.retryAfterSeconds ?? 30) + 1) * 1000);
           continue; // a rejected call still counted against the budget; that is deliberate and conservative
+        }
+        if (e instanceof JudgeTransientError) {
+          transientRetries += 1;
+          if (transientRetries > (opts.maxTransientRetries ?? 4)) return stop('provider-error');
+          await sleep(5_000 * 2 ** (transientRetries - 1));
+          continue;
         }
         throw e;
       }
@@ -321,8 +437,9 @@ export async function labelBatches(opts: LabelOptions): Promise<LabelRunResult> 
       grades,
       at: (opts.now?.() ?? new Date()).toISOString(),
     };
-    appendFileSync(opts.ledgerFile, JSON.stringify(record) + '\n');
+    appendJsonLine(opts.ledgerFile, record);
     batchesDone += 1;
+    opts.onBatch?.(batchesDone);
   }
   return stop('done');
 }
