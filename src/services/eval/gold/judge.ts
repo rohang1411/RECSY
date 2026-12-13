@@ -34,6 +34,12 @@ import { type CallBudget, EvalBudgetExceededError } from '../private-store/call-
 
 export const PROMPT_VERSION = 'judge-v1';
 
+/**
+ * Longest passage text sent to the judge. Above the longest corpus chunk measured (5,594 characters), because a
+ * judge that sees only the start of a passage can grade an answering passage as irrelevant.
+ */
+export const JUDGE_MAX_CHARS = 6000;
+
 export const JUDGE_SYSTEM = `You grade how well a passage answers a user's question about phones.
 Use only the passage text; do not use outside knowledge. Grades:
 0 = not relevant: nothing to do with the question.
@@ -51,7 +57,7 @@ export interface JudgePassage {
 export function buildJudgePrompt(
   query: string,
   passages: readonly JudgePassage[],
-  maxChars = 1200,
+  maxChars = JUDGE_MAX_CHARS,
 ): { system: string; user: string } {
   const body = passages
     .map((p, i) => `[Passage ${i + 1}]\n${p.text.slice(0, maxChars)}`)
@@ -63,7 +69,7 @@ export function buildJudgePrompt(
 }
 
 /** Hash of the system prompt and the user template, recorded in every run record. */
-export function promptHash(maxChars = 1200): string {
+export function promptHash(maxChars = JUDGE_MAX_CHARS): string {
   return createHash('sha256')
     .update(`${PROMPT_VERSION}\n${JUDGE_SYSTEM}\nmaxChars=${maxChars}`)
     .digest('hex');
