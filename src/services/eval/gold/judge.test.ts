@@ -8,7 +8,7 @@
  *
  * Used by: `pnpm vitest run src/services/eval/gold`.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CallBudget } from '../private-store/call-budget';
 import {
   JudgeRateLimitError,
+  JudgeTransientError,
   RequestPacer,
   buildJudgePrompt,
   createOpenAiCompatClient,
@@ -161,6 +162,38 @@ describe('createOpenAiCompatClient', () => {
   });
 });
 
+describe('createOpenAiCompatClient failures', () => {
+  const make = (status: number, body = '', calls: unknown[] = []) =>
+    createOpenAiCompatClient({
+      name: 'x',
+      baseUrl: 'https://p.test',
+      apiKey: 'secret-key',
+      model: 'm',
+      fetch: async () =>
+        new Response(body, { status, headers: { 'x-ratelimit-remaining-requests': '9' } }),
+      onCall: (c) => calls.push(c),
+    });
+
+  it('marks server errors as transient and client errors as fatal', async () => {
+    const send = (status: number) => make(status).complete({ system: '', user: '' });
+    await expect(send(503)).rejects.toBeInstanceOf(JudgeTransientError);
+    await expect(send(401)).rejects.not.toBeInstanceOf(JudgeTransientError);
+  });
+  it('reports status and rate headers, never the key or the prompt', async () => {
+    const calls: unknown[] = [];
+    const ok = JSON.stringify({ choices: [{ message: { content: 'hi' } }], usage: { n: 1 } });
+    await make(200, ok, calls).complete({ system: 'private-prompt', user: 'u' });
+    expect(calls).toEqual([
+      expect.objectContaining({
+        status: 200,
+        usage: { n: 1 },
+        rateHeaders: { 'x-ratelimit-remaining-requests': '9' },
+      }),
+    ]);
+    expect(JSON.stringify(calls)).not.toMatch(/secret-key|private-prompt/);
+  });
+});
+
 describe('labelBatches', () => {
   const clientFrom = (
     fn: (call: number, user: string) => string | Error,
@@ -282,6 +315,54 @@ describe('labelBatches', () => {
       maxRateRetries: 2,
     });
     expect(r.stoppedBecause).toBe('rate-limit');
+  });
+  it('retries a transient provider failure with growing waits', async () => {
+    const slept: number[] = [];
+    const judge = clientFrom((n) => (n < 3 ? new JudgeTransientError('HTTP 503') : answer([2])));
+    const r = await labelBatches({
+      ...base(judge, budget(), [batch('t', 1)]),
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    });
+    expect(r).toMatchObject({ stoppedBecause: 'done', batchesDone: 1, callsUsed: 3 });
+    expect(slept).toEqual([5000, 10_000]);
+  });
+  it('stops cleanly when the provider keeps failing, keeping finished batches', async () => {
+    const judge = clientFrom((n) => (n === 1 ? answer([1]) : new JudgeTransientError('down')));
+    const r = await labelBatches({
+      ...base(judge, budget(), [batch('a', 1), batch('b', 1)]),
+      maxTransientRetries: 1,
+    });
+    expect(r).toMatchObject({ stoppedBecause: 'provider-error', batchesDone: 1 });
+    expect(readLedger(path.join(dir, 'work', 'labels.jsonl'))).toHaveLength(1);
+  });
+  it('counts maxCalls against this run only, so repeated runs make progress', async () => {
+    const b = budget();
+    const batches = [batch('a', 1), batch('b', 1), batch('c', 1)];
+    const run = () =>
+      labelBatches({
+        ...base(
+          clientFrom(() => answer([1])),
+          b,
+          batches,
+        ),
+        maxCalls: 1,
+      });
+    expect(await run()).toMatchObject({ stoppedBecause: 'max-calls', batchesDone: 1 });
+    expect(await run()).toMatchObject({ batchesSkipped: 1, batchesDone: 1 });
+    expect(await run()).toMatchObject({ stoppedBecause: 'done', batchesSkipped: 2 });
+    expect(b.used('test')).toBe(3);
+  });
+  it('survives a ledger line cut short by a crash and labels that batch again', async () => {
+    const b = budget();
+    const file = path.join(dir, 'work', 'labels.jsonl');
+    const one = () => clientFrom(() => answer([1]));
+    await labelBatches(base(one(), b, [batch('a', 1)]));
+    appendFileSync(file, '{"batch":"half');
+    const r = await labelBatches(base(one(), b, [batch('a', 1), batch('b', 1)]));
+    expect(r).toMatchObject({ batchesSkipped: 1, batchesDone: 1 });
+    expect(readLedger(file).map((x) => x.queryId)).toEqual(['a', 'b']);
   });
   it('writes only keys, grades and metadata to the ledger, never passage text', async () => {
     await labelBatches(

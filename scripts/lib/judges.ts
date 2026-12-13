@@ -10,7 +10,11 @@
  *
  * Used by: `scripts/eval-gold.ts` and `scripts/eval-answers.ts`.
  */
-import { createOpenAiCompatClient, type JudgeClient } from '@/services/eval/gold/judge';
+import {
+  createOpenAiCompatClient,
+  type JudgeCall,
+  type JudgeClient,
+} from '@/services/eval/gold/judge';
 
 export const JUDGES = {
   groq: {
@@ -32,7 +36,7 @@ export const JUDGES = {
 };
 export type JudgeName = keyof typeof JUDGES;
 
-export function judgeClient(name: JudgeName): JudgeClient {
+export function judgeClient(name: JudgeName, onCall?: (call: JudgeCall) => void): JudgeClient {
   const j = JUDGES[name];
   const apiKey = process.env[j.envKey]?.trim();
   if (!apiKey) throw new Error(`${j.envKey} is not set in .env.local`);
@@ -42,5 +46,6 @@ export function judgeClient(name: JudgeName): JudgeClient {
     apiKey,
     model: j.model,
     reasoningEffort: j.reasoningEffort,
+    onCall,
   });
 }
