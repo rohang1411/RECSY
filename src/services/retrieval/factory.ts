@@ -29,7 +29,7 @@ export function createHybridRetriever(deps?: { readonly llm?: LlmProvider }): Hy
     sql,
     vector: new VectorSearch(
       { sql, log: root.child({ retriever: 'vector' }) },
-      { withEmbeddings: false },
+      { withEmbeddings: false, iterativeScan: env.PGVECTOR_ITERATIVE_SCAN },
     ),
     fts: new FtsSearch({
       sql,
