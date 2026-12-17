@@ -72,7 +72,18 @@ export interface VectorSearchDeps {
   readonly log: Logger;
 }
 
+/** pgvector `hnsw.iterative_scan` setting. `off` leaves the server default. */
+export type IterativeScanMode = 'off' | 'strict_order';
+
 export interface VectorSearchOptions {
+  /**
+   * Plan 35 WP-33. An HNSW search filtered to one phone checks a fixed number of nearest candidates (`hnsw.ef_search`,
+   * 40 by default) and then drops other phones' chunks, so a phone with few chunks can get fewer than `k` rows back.
+   * `strict_order` makes pgvector keep scanning until the limit is met (pgvector 0.8.0 or later) and keeps the
+   * distance order exact. Default `off`: it needs the server's pgvector version checked first
+   * (`pnpm vector:plan-check`). Only `strict_order` is offered, because `relaxed_order` can return rows out of order.
+   */
+  readonly iterativeScan?: IterativeScanMode;
   /**
    * If true, return `embedding` on each chunk for downstream MMR. The
    * extra column is ~6 KB per row — small but worth skipping when no
@@ -116,8 +127,9 @@ export class VectorSearch implements Retriever {
     //
     // Selecting `embedding::text` (or not) based on `withEmbeddings` keeps
     // the hot path cheap for callers that don't need MMR.
-    const rows = this.opts.withEmbeddings
-      ? await sql<VectorSearchRow[]>`
+    const run = async (q: postgres.Sql | postgres.TransactionSql): Promise<VectorSearchRow[]> =>
+      this.opts.withEmbeddings
+        ? await q<VectorSearchRow[]>`
           SELECT c.id                         AS chunk_id,
                  c.source_id                  AS source_id,
                  c.text                       AS chunk_text,
@@ -141,7 +153,7 @@ export class VectorSearch implements Retriever {
            ORDER BY c.embedding <=> ${vecLit}::vector
            LIMIT ${k}
         `
-      : await sql<VectorSearchRow[]>`
+        : await q<VectorSearchRow[]>`
           SELECT c.id                         AS chunk_id,
                  c.source_id                  AS source_id,
                  c.text                       AS chunk_text,
@@ -165,6 +177,15 @@ export class VectorSearch implements Retriever {
            ORDER BY c.embedding <=> ${vecLit}::vector
            LIMIT ${k}
         `;
+
+    const rows =
+      this.opts.iterativeScan === 'strict_order'
+        ? await sql.begin(async (tx) => {
+            // `set_config(..., true)` lasts for this transaction only, so no other query is affected.
+            await tx`SELECT set_config('hnsw.iterative_scan', 'strict_order', true)`;
+            return run(tx);
+          })
+        : await run(sql);
 
     this.deps.log.debug(
       { phoneId, k, rows: rows.length, retriever: this.name },

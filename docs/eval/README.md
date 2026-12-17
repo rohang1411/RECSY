@@ -293,3 +293,11 @@ To see the spans in a trace backend (needs a deploy and an account, so it is you
 - **Stage timings** need `LOAD_OPERATOR_TOKEN` set to the operator token, because the server hides `Server-Timing` from the public. Move rate limiting to Redis only if its stage ranks in the top three of the printed list.
 - **Record a run** with `--record`: it writes `eval-runs/<runId>.json` (first-token and total times, error rate with a Wilson interval) so a result can be cited as `[run:<runId>]`.
 - **What the tests cover.** The stream reader, the percentile and 429 handling and the verdict logic are unit-tested (`src/services/eval/load/ask-load.test.ts`), and the script ran against a local fake server to check the mechanics. That says nothing about the service: no latency or error rate has been measured. Run it from your machine against a preview.
+
+## pgvector filtered search and database size (Plan 35 WP-33)
+
+Vector search is filtered to one phone (`WHERE c.phone_id = ...`). With an HNSW index that filter is applied after the index returns its nearest candidates (`hnsw.ef_search`, 40 by default), so a phone with few chunks can get fewer rows than asked for. pgvector 0.8.0 added `hnsw.iterative_scan`, which keeps scanning until the limit is met.
+
+- **Check your database:** `pnpm vector:plan-check [--k=30] [--phones=40]` (read-only, needs `DATABASE_URL`, no LLM). It prints the pgvector version, `hnsw.ef_search`, how many probed phones got fewer rows than `min(k, chunks)` from the production query and from the same query with iterative scan on, each one's recall against an exact search, whether the plan used the HNSW index, the database size and the biggest tables. The probe uses a chunk of a different phone as the query vector, which is the case where the filter removes most candidates. It is a count on your database, not a quality metric.
+- **The setting:** `PGVECTOR_ITERATIVE_SCAN=strict_order` makes the retriever set `hnsw.iterative_scan` for the length of each vector query's transaction. It is off by default because it needs pgvector 0.8.0 or later and a check first. Only `strict_order` is offered: `relaxed_order` can return rows out of order, which would break the ordered LIMIT.
+- **Tier decision:** compare the printed database size with your Supabase plan's limit and the usage page's egress. Nothing here picks a tier.

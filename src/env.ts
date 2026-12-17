@@ -127,6 +127,11 @@ export const env = createEnv({
      * When true, full-text search tries a salient-term OR query before the legacy AND query (Plan 35 WP-21).
      * Default off until the retrieval harness shows it helps.
      */
+    /**
+     * `strict_order` sets pgvector's `hnsw.iterative_scan` for vector searches so a phone-filtered search returns the
+     * rows asked for (Plan 35 WP-33). Needs pgvector 0.8.0 or later; run `pnpm vector:plan-check` first. Default off.
+     */
+    PGVECTOR_ITERATIVE_SCAN: z.enum(['off', 'strict_order']).default('off'),
     RETRIEVAL_FTS_REWRITE: z
       .string()
       .default('false')
@@ -301,6 +306,7 @@ export const env = createEnv({
     REDDIT_CLIENT_ID: process.env.REDDIT_CLIENT_ID,
     REDDIT_CLIENT_SECRET: process.env.REDDIT_CLIENT_SECRET,
     RETRIEVAL_LLM_RERANK: process.env.RETRIEVAL_LLM_RERANK ?? 'false',
+    PGVECTOR_ITERATIVE_SCAN: process.env.PGVECTOR_ITERATIVE_SCAN ?? 'off',
     RETRIEVAL_FTS_REWRITE: process.env.RETRIEVAL_FTS_REWRITE ?? 'false',
     ANSWER_SUPPORT_CHECK: process.env.ANSWER_SUPPORT_CHECK ?? 'false',
     INTERNAL_DASHBOARD_ENABLED: process.env.INTERNAL_DASHBOARD_ENABLED ?? 'false',
