@@ -286,23 +286,12 @@ describe('match helpers', () => {
     expect(flagshipWeights.get('value')).toBe(0);
   });
 
-  it('supports automated constraint relaxation when enabled (WP-02)', () => {
+  it('returns no picks and no relaxation when every phone is over budget', () => {
     const overBudget = entry({ slug: 'phone-over', msrpUsd: '800.00' });
     const requirement = req({ budget_usd: { max: 700 } });
-
-    // Without allowRelaxation: returns empty picks and empty relaxed list
-    const strictRanked = rankCandidates([overBudget], requirement, equalWeights, {
-      allowRelaxation: false,
-    });
-    expect(strictRanked.picks).toEqual([]);
-    expect(strictRanked.relaxed).toEqual([]);
-
-    // With allowRelaxation: relaxes budget ceiling and returns near-miss candidate
-    const relaxedRanked = rankCandidates([overBudget], requirement, equalWeights, {
-      allowRelaxation: true,
-    });
-    expect(relaxedRanked.picks).toHaveLength(1);
-    expect(relaxedRanked.relaxed).toContain('budget_ceiling');
+    const ranked = rankCandidates([overBudget], requirement, equalWeights);
+    expect(ranked.picks).toEqual([]);
+    expect(ranked.relaxed).toEqual([]);
   });
 
   it('specSemanticBonus is zero without embeddings and positive when similar', () => {

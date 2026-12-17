@@ -740,7 +740,6 @@ export function rankCandidates(
     readonly refined?: boolean;
     readonly now?: Date;
     readonly exchangeRates?: ExchangeRates;
-    readonly allowRelaxation?: boolean;
   },
 ): RankResult {
   const queryEmbedding = options?.queryEmbedding;
@@ -748,6 +747,8 @@ export function rankCandidates(
   const now = options?.now;
   const exchangeRates = options?.exchangeRates ?? DEFAULT_EXCHANGE_RATES;
   const weights = resolveAspectWeights(requirements, defaultWeights, exchangeRates);
+  // Constraint relaxation was never wired into production (Plan 35 WP-34 removed the dead code);
+  // `relaxed` stays in the result shape for stored sessions and is always empty.
   const relaxed: string[] = [];
 
   const corpusScorecardMissing = catalog.every((c) => !hasRealAspectData(c));
@@ -765,41 +766,10 @@ export function rankCandidates(
     },
   };
 
-  let ranked = collectScored(catalog, ctx, {
+  const ranked = collectScored(catalog, ctx, {
     relaxBudgetMax: false,
     ignoreFoldable: false,
   });
-
-  // Automated constraint relaxation (WP-02) when zero phones survive hard filters:
-  if (ranked.length === 0 && options?.allowRelaxation) {
-    // 1. Try relaxing budget ceiling
-    const budgetRelaxed = collectScored(catalog, ctx, {
-      relaxBudgetMax: true,
-      ignoreFoldable: false,
-    });
-    if (budgetRelaxed.length > 0) {
-      ranked = budgetRelaxed;
-      relaxed.push('budget_ceiling');
-    } else if (requirements.must_haves.length > 0) {
-      // 2. Try relaxing individual must-haves
-      for (const mustHave of requirements.must_haves) {
-        const subsetMustHaves = requirements.must_haves.filter((m) => m !== mustHave);
-        const relaxedCtx = {
-          ...ctx,
-          requirements: { ...requirements, must_haves: subsetMustHaves },
-        };
-        const subsetRanked = collectScored(catalog, relaxedCtx, {
-          relaxBudgetMax: false,
-          ignoreFoldable: false,
-        });
-        if (subsetRanked.length > 0) {
-          ranked = subsetRanked;
-          relaxed.push(`must_have:${mustHave}`);
-          break;
-        }
-      }
-    }
-  }
 
   // An empty result is preferable to silently violating budget, platform or form factor.
 
