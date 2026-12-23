@@ -72,6 +72,17 @@ export function validateBillingEnv(e: BillingEnvShape, isProduction: boolean): s
   return problems;
 }
 
+/**
+ * A live Stripe key sells only from a deployment declared commercial (Plan 35 WP-02): the free hosting tier does
+ * not allow commercial use. Test keys are never blocked.
+ */
+export function liveCheckoutBlocked(
+  secretKey: string | undefined,
+  deployTier: string | undefined,
+): boolean {
+  return /^(sk|rk)_live_/.test(secretKey ?? '') && deployTier !== 'commercial';
+}
+
 export function assertBillingEnv(e: BillingEnvShape, isProduction: boolean): void {
   const problems = validateBillingEnv(e, isProduction);
   if (problems.length > 0) {
