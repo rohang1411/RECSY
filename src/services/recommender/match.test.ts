@@ -422,6 +422,20 @@ describe('match helpers', () => {
     ).toBe(false);
   });
 
+  it('counts budget-eligible phones with the rates it was given, as ranking does', () => {
+    // At the built-in 86.5 INR to the dollar this phone costs about 601 dollars; at 100 it costs 520.
+    const phone = entry({ slug: 'inr', localPrice: '52000.00', localCurrency: 'INR' });
+    const rates = { base: 'USD', rates: { USD: 1, INR: 100 } } as const;
+    const result = rankCandidates(
+      [phone],
+      req({ budget_usd: { max: 550 } }),
+      new Map<AspectName, number>([['camera', 1]]),
+      { exchangeRates: rates },
+    );
+    expect(result.funnel?.budgetEligibleCount).toBe(1);
+    expect(result.funnel?.specEligibleCount).toBe(1);
+  });
+
   it('passesHardFilters enforces 3.5 year maximum age cutoff', () => {
     const refDate = new Date('2026-09-27T00:00:00Z');
     // 4 years old -> rejected

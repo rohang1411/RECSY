@@ -234,6 +234,7 @@ export class AskQuestionUseCase {
               streamed: true,
               citationRepairs: finalResult.citationRepairs,
               unverifiedSentences: finalResult.unverifiedSentences ?? [],
+              sourceDisagreements: finalResult.sourceDisagreements ?? [],
               persistenceMs,
               retrievalMs: finalResult.retrieval.debug.totalMs,
               retrievalTrace: buildAskRetrievalTrace(finalResult.retrieval, finalResult.citations),

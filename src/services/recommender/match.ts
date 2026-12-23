@@ -784,6 +784,7 @@ export function rankCandidates(
       relaxBudgetMax: false,
       ignoreFoldable: false,
       now: ctx.now,
+      exchangeRates,
     }),
   ).length;
   const funnel = {

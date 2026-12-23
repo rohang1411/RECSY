@@ -27,6 +27,7 @@ import {
 import { CitationStreamGuard } from './citation-stream-guard';
 import { createShortIdExpander } from './short-citation-ids';
 import { buildCitationUrl, resolveCitations, type ResolvedCitation } from './citations';
+import { findSourceDisagreements } from './source-disagreements';
 import { evaluateRetrievalConfidence } from './crag-gate';
 import { checkAnswerConsistency } from './consistency-check';
 import { checkAnswerSupport } from './support-check';
@@ -255,6 +256,11 @@ export async function* runPhoneQnaStream(
           text: guard.emitted,
           citations,
           retrieval,
+          sourceDisagreements: findSourceDisagreements(
+            guard.emitted,
+            retrieval.chunks,
+            input.phoneMeta?.model ?? '',
+          ),
           usage: cached.usage,
           model: cached.model,
           generationAccounting: {
@@ -456,6 +462,11 @@ export async function* runPhoneQnaStream(
       entailmentScore: nliResult.entailmentScore,
       unsupportedClaimCount: totalUnsupportedClaims,
       unverifiedSentences,
+      sourceDisagreements: findSourceDisagreements(
+        guard.emitted,
+        retrieval.chunks,
+        input.phoneMeta?.model ?? '',
+      ),
       streamed: true,
       citationRepairs,
     },
