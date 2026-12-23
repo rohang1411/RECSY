@@ -101,7 +101,7 @@ export function extractClaims(text: string): SpecClaim[] {
       if (/weigh|weight|heavy|light/i.test(sentence)) push('weight_g', m[1]);
     for (const m of sentence.matchAll(/(\d{1,2})\s*gb\s*(?:of\s*)?(?:ram|memory)\b/gi))
       push('ram_gb', m[1]);
-    for (const m of sentence.matchAll(/(\d{3,4})\s*nits\b/gi))
+    for (const m of sentence.matchAll(/(?<!\d)(?<!\d[.,])(\d{1,2},\d{3}|\d{3,4})\s*nits\b/gi))
       if (/peak|max|brightness/i.test(sentence)) push('peak_nits', m[1]);
   }
   return out;
