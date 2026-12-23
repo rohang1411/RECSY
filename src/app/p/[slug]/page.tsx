@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { PhoneSpecSchema } from '@/features/phones/schema';
@@ -17,6 +18,20 @@ export async function generateStaticParams() {
 
 interface PageProps {
   readonly params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const phone = await getPhonePageData(slug);
+  if (!phone || phone.status !== 'active') return {};
+  const title = `${phone.brand} ${phone.model}`;
+  // The layout sets its own share titles, so they are replaced here as well.
+  const shared = `${title} · RECSY`;
+  return {
+    title,
+    openGraph: { title: shared, type: 'website', siteName: 'RECSY' },
+    twitter: { card: 'summary_large_image', title: shared },
+  };
 }
 
 export default async function PhonePage({ params }: PageProps) {
