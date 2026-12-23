@@ -42,7 +42,7 @@ describe.skipIf(!isLocalDb())('MCP catalog reads', () => {
     const embedding = `[${Array.from({ length: 768 }, () => 0).join(',')}]`;
     const [chunk] = await sql<{ id: string }[]>`
       INSERT INTO chunks (source_id, phone_id, chunk_index, text, tokens, embedding, start_ts)
-      VALUES (${source!.id}, ${phoneId}, 0, 'sharp photos', 2, ${embedding}::vector, 90)
+      VALUES (${source!.id}, ${phoneId}, 0, 'sharp photos', 2, ${embedding}, 90)
       RETURNING id
     `;
     chunkId = chunk!.id;
