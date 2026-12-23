@@ -22,6 +22,7 @@ import { clearDraft, getDraft, setDraft } from '@/lib/recommend-sessions/drafts'
 import { useSendTurn } from '@/lib/recommend-sessions/use-send-turn';
 import { useSession } from '@/lib/recommend-sessions/use-session';
 import { PickFeedback } from '@/components/feedback/PickFeedback';
+import { ShareButton } from '@/components/share/ShareButton';
 import type { SessionDetail, SessionDetailTurn } from '@/lib/recommend-sessions/api';
 import type { RegionConfig } from '@/lib/regions';
 import type { QuotaSnapshotLite } from '@/services/metering/types';
@@ -512,6 +513,12 @@ function RecommendClientLoaded({
                   <Scale className="size-3.5" aria-hidden />
                   Compare top 2
                 </Link>
+              ) : null}
+              {feedbackTarget ? (
+                <ShareButton
+                  key={`${feedbackTarget.sessionId}:${feedbackTarget.turnIndex}`}
+                  {...feedbackTarget}
+                />
               ) : null}
             </div>
           ) : null}
