@@ -25,6 +25,7 @@ import {
   buildBlindReviewHtml,
   parseHumanLabels,
   selectAdjudicationSample,
+  withLatestGrades,
   type JudgedItem,
   type SampledItem,
 } from '@/services/eval/gold/adjudication';
@@ -395,7 +396,11 @@ async function cmdLabel() {
   );
 }
 
-function judged(): { items: JudgedItem[]; judges: string[] } {
+function judged(anyJudge = false): {
+  items: JudgedItem[];
+  judges: string[];
+  grades: Map<string, Record<string, number>>;
+} {
   const pool = new Map(readPool().map((e) => [`${e.queryId}|${e.key}`, e]));
   const queries = new Map(readQueries().map((q) => [q.id, q]));
   const grades = new Map<string, Record<string, number>>();
@@ -415,25 +420,35 @@ function judged(): { items: JudgedItem[]; judges: string[] } {
   for (const [id, llm] of grades) {
     const p = pool.get(id);
     const q = p && queries.get(p.queryId);
-    if (p && q && Object.keys(llm).length === judges.length)
+    if (p && q && (anyJudge || Object.keys(llm).length === judges.length))
       items.push({ key: id, query: q.text, passage: p.text, llm });
   }
-  return { items, judges };
+  return { items, judges, grades };
 }
 
 function cmdReviewBuild() {
-  const { items, judges } = judged();
+  const anyJudge = flag('any-judge');
+  const { items, judges } = judged(anyJudge);
   if (items.length === 0)
-    throw new Error('No items judged by every judge yet. Run `label` for both judges first.');
+    throw new Error(
+      anyJudge
+        ? 'No labeled items yet. Run `label` first.'
+        : 'No items judged by every judge yet. Run `label` for both judges first.',
+    );
   const pooled = new Set(readPool().map((e) => `${e.queryId}|${e.key}`)).size;
   const complete = judges.length === Object.keys(JUDGES).length && items.length === pooled;
-  if (!complete && !flag('partial'))
+  if (anyJudge && items.length < pooled)
+    out(
+      `warning: ${pooled - items.length} pooled passages have no grade from any judge, so the random part is not a draw from the whole pool.`,
+    );
+  if (!anyJudge && !complete && !flag('partial'))
     throw new Error(
       `Only ${items.length} of ${pooled} pooled passages are labeled by ${Object.keys(JUDGES).join(' and ')}. ` +
-        'Finish `label` first so your grading is not wasted, or pass --partial.',
+        'Finish `label` first, or pass --any-judge (sample from everything one judge has graded).',
     );
+  const size = num('size', 0);
   const sample = selectAdjudicationSample(items, {
-    fraction: num('fraction', 0.22),
+    fraction: size > 0 ? Math.min(1, size / items.length) : num('fraction', 0.22),
     seed: num('seed', 1),
   });
   writeText(file('review/sample.json'), JSON.stringify(sample, null, 2) + '\n', flag('force'));
@@ -450,7 +465,10 @@ function cmdReviewBuild() {
 function cmdReviewReport() {
   const gradesFile = opt('grades');
   if (!gradesFile) throw new Error('Pass --grades=<path to human-grades.json>');
-  const sample = JSON.parse(readFileSync(file('review/sample.json'), 'utf8')) as SampledItem[];
+  const sample = withLatestGrades(
+    JSON.parse(readFileSync(file('review/sample.json'), 'utf8')) as SampledItem[],
+    judged(true).grades,
+  );
   const human = parseHumanLabels(JSON.parse(readFileSync(gradesFile, 'utf8')), sample);
   writeText(file('review/human.json'), JSON.stringify(human.labels, null, 2) + '\n');
   const r = adjudicationReport(sample, human.labels, { seed: 1 });
@@ -731,7 +749,7 @@ async function main() {
       return cmdPublish();
     default:
       out(
-        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V | publish --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank --embed-rpm (pool); --batch --max-calls --daily-cap --rpm --concurrency (label); --fraction --seed --force --partial (review build); --record (review report); --count (review second); --excerpt-words (publish).',
+        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V | publish --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank --embed-rpm (pool); --batch --max-calls --daily-cap --rpm --concurrency (label); --fraction --size --seed --force --partial --any-judge (review build); --record (review report); --count (review second); --excerpt-words (publish).',
       );
       process.exitCode = cmd ? 1 : 0;
   }
