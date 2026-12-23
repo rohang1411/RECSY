@@ -67,6 +67,15 @@ describe('mmrRerank', () => {
     expect(out.map((o) => o.chunkId)).toEqual(['a', 'b', 'c']);
   });
 
+  it('still weighs relevance when scores are as small as fused rank scores', () => {
+    const top = chunk('a', 2 / 61, [1, 0, 0]);
+    const close = chunk('b', 2 / 62, [0.9, 0.1, 0]); // nearly as relevant, similar to a
+    const weak = chunk('c', 1 / 110, [0, 1, 0]); // barely relevant, unlike a
+
+    const out = mmrRerank([top, close, weak], { lambda: 0.6 });
+    expect(out.map((o) => o.chunkId)).toEqual(['a', 'b', 'c']);
+  });
+
   it('respects the k cap', () => {
     const a = chunk('a', 0.9, [1, 0]);
     const b = chunk('b', 0.8, [0, 1]);
