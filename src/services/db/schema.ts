@@ -1286,6 +1286,23 @@ export const rateLimits = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Scheduled job heartbeat (Plan 35 WP-35). One row per finished run.
+// ---------------------------------------------------------------------------
+
+export const jobRuns = pgTable(
+  'job_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    jobKey: text('job_key').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }).notNull().defaultNow(),
+    ok: boolean('ok').notNull(),
+    detail: jsonb('detail').notNull().default({}),
+  },
+  (t) => [index('job_runs_key_finished_idx').on(t.jobKey, t.finishedAt)],
+);
+
+// ---------------------------------------------------------------------------
 // Relations
 // ---------------------------------------------------------------------------
 

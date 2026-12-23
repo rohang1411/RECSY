@@ -222,6 +222,8 @@ export const env = createEnv({
     USER_RATE_ASK_PER_MIN: z.coerce.number().int().min(1).default(20),
     PERF_FLAGS_DEFAULT_JSON: z.string().optional(),
     REVALIDATE_SECRET: z.string().min(32).optional(),
+    /** Bearer token pg_cron presents to `/api/internal/jobs` (Plan 35 WP-35). Unset disables the route. */
+    CRON_SECRET: z.string().min(32).optional(),
   },
 
   /**
@@ -376,6 +378,7 @@ export const env = createEnv({
     USER_RATE_ASK_PER_MIN: process.env.USER_RATE_ASK_PER_MIN ?? '20',
     PERF_FLAGS_DEFAULT_JSON: process.env.PERF_FLAGS_DEFAULT_JSON,
     REVALIDATE_SECRET: process.env.REVALIDATE_SECRET,
+    CRON_SECRET: process.env.CRON_SECRET,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
     NEXT_PUBLIC_SUPPORT_EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@recsy.com',
   },
