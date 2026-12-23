@@ -9,13 +9,14 @@
  * `$EVAL_PRIVATE_DIR/work/wp10/` and is finalised into the store as dataset `gold-v3`; nothing is written into this
  * repository except `eval-runs/` records, which hold counts and metrics only. `pool` needs the eval database
  * (`.env.local`); `label` needs `GROQ_API_KEY` and/or `NVIDIA_NIM_API_KEY` and spends the `wp10-oneoff` call
- * budget (D6). Judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`; pacing is set
+ * budget (D6). `pool` and `label` save each finished item at once and commit the private store at intervals,
+ * so a crash or a quota stop loses at most the item in flight; rerun the same command to resume. Judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`; pacing is set
  * below the limits measured with `pnpm eval:quota`. A script, not `src/`, so it reads `process.env` directly.
  *
  * Used by: `pnpm eval:gold`.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ZodType } from 'zod';
 
@@ -42,13 +43,13 @@ import {
 } from '@/services/eval/gold/dataset';
 import {
   RequestPacer,
+  appendJsonLine,
   labelBatches,
   promptHash,
   readLedger,
   positionBias,
   lengthBias,
   type Batch,
-  type JudgeClient,
 } from '@/services/eval/gold/judge';
 import { JUDGES, judgeClient, type JudgeName } from './lib/judges';
 import { checkLeakage, scanRepoTexts } from '@/services/eval/gold/leakage';
@@ -67,7 +68,12 @@ import {
   type GoldQuery,
 } from '@/services/eval/gold/query-set';
 import { CallBudget, DEFAULT_POOLS, ledgerPath } from '@/services/eval/private-store/call-budget';
-import { resolveStoreDir, sha256, writeDatasetVersion } from '@/services/eval/private-store/store';
+import {
+  commitStore,
+  resolveStoreDir,
+  sha256,
+  writeDatasetVersion,
+} from '@/services/eval/private-store/store';
 import { writeRunRecord, wilsonInterval } from '@/services/eval/run-record';
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -80,6 +86,7 @@ const flag = (n: string) => args.includes(`--${n}`);
 const opt = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const num = (n: string, d: number) => (opt(n) === undefined ? d : Number(opt(n)));
 const out = (s: string) => process.stdout.write(`${s}\n`);
+const sleep = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
 
 function readJsonl<T>(f: string): T[] {
   if (!existsSync(f)) return [];
@@ -87,6 +94,19 @@ function readJsonl<T>(f: string): T[] {
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l) as T);
+}
+/** Commits the private store. A failed commit is reported and never stops a run: the files are already on disk. */
+function checkpoint(message: string) {
+  try {
+    commitStore(store(), message);
+  } catch (e) {
+    out(`warning: could not commit the private store: ${(e as Error).message.slice(0, 200)}`);
+  }
+}
+/** Replaces a file in one step, so a crash leaves either the old content or the new. */
+function writeAtomic(f: string, text: string) {
+  writeFileSync(`${f}.tmp`, text);
+  renameSync(`${f}.tmp`, f);
 }
 function writeText(f: string, text: string, overwrite = true) {
   mkdirSync(path.dirname(f), { recursive: true });
@@ -149,7 +169,32 @@ async function cmdPool() {
     import('@/env'),
   ]);
   const sql = getPostgres();
-  const llm = getLlm();
+  const provider = getLlm();
+  // Vector and hybrid search both embed the query: cache it, pace the calls and ride out short failures.
+  const embedPacer = new RequestPacer(num('embed-rpm', 60), Infinity, Date.now, sleep);
+  const embedded = new Map<string, ReturnType<typeof provider.embed>>();
+  const embed: typeof provider.embed = (texts, model, usage, options) => {
+    const key = JSON.stringify([texts, model, options]);
+    let hit = embedded.get(key);
+    if (!hit) {
+      hit = (async () => {
+        for (let attempt = 1; ; attempt += 1) {
+          await embedPacer.wait(1);
+          try {
+            return await provider.embed(texts, model, usage, options);
+          } catch (e) {
+            if (attempt >= 3) throw e;
+            out(`embedding failed (attempt ${attempt}), waiting 60 s`);
+            await sleep(60_000);
+          }
+        }
+      })();
+      hit.catch(() => embedded.delete(key));
+      embedded.set(key, hit);
+    }
+    return hit;
+  };
+  const llm: typeof provider = Object.assign(Object.create(provider) as typeof provider, { embed });
   const log = logger.child({ component: 'eval-gold-pool' });
   const vector = new retrieval.VectorSearch({ sql, log }, { withEmbeddings: false });
   const fts = new retrieval.FtsSearch({ sql, log });
@@ -180,6 +225,17 @@ async function cmdPool() {
     }
     return cs.map((c) => ({ ...c, contentHash: hashes.get(c.chunkId) ?? null }));
   };
+  // Hybrid search swallows a failed retriever. A pool built that way would look complete, so fail instead.
+  const hybridChunks = async (q: string, p: string, k: number, rerank: 'off' | 'llm') => {
+    const r = await hybrid.search({
+      phoneId: p,
+      query: q,
+      options: { targetResults: k, rerank },
+    });
+    const failed = r.debug.vector.error ?? r.debug.fts.error;
+    if (failed) throw new Error(`hybrid search degraded: ${failed}`);
+    return withHashes(toPool(r.chunks));
+  };
   const systems: PoolSystem[] = [
     {
       name: 'vector',
@@ -199,38 +255,10 @@ async function cmdPool() {
       name: 'fts',
       search: async (q, p, k) => withHashes(toPool(await fts.search({ phoneId: p, query: q, k }))),
     },
-    {
-      name: 'hybrid',
-      search: async (q, p, k) =>
-        withHashes(
-          toPool(
-            (
-              await hybrid.search({
-                phoneId: p,
-                query: q,
-                options: { targetResults: k, rerank: 'off' },
-              })
-            ).chunks,
-          ),
-        ),
-    },
+    { name: 'hybrid', search: (q, p, k) => hybridChunks(q, p, k, 'off') },
   ];
   if (flag('with-rerank'))
-    systems.push({
-      name: 'hybrid-rerank',
-      search: async (q, p, k) =>
-        withHashes(
-          toPool(
-            (
-              await hybrid.search({
-                phoneId: p,
-                query: q,
-                options: { targetResults: k, rerank: 'llm' },
-              })
-            ).chunks,
-          ),
-        ),
-    });
+    systems.push({ name: 'hybrid-rerank', search: (q, p, k) => hybridChunks(q, p, k, 'llm') });
   const sampler: RandomChunkSampler = {
     async sample(phoneId, n, exclude) {
       const rows = await sql<
@@ -249,41 +277,44 @@ async function cmdPool() {
         .slice(0, n);
     },
   };
-  const existing = new Set(readPool().map((e) => `${e.queryId}|${e.phoneSlug}`));
-  const lines: string[] = [];
+  const entries = readPool();
+  const existing = new Set(entries.map((e) => `${e.queryId}|${e.phoneSlug}`));
+  const total = queries.slice(0, limit).reduce((n, q) => n + q.phones.length, 0);
   let done = 0;
-  for (const q of queries.slice(0, limit)) {
-    for (const slug of q.phones) {
-      if (existing.has(`${q.id}|${slug}`)) continue;
-      const [phone] = await sql<{ id: string }[]>`select id from phones where slug = ${slug}`;
-      if (!phone) {
-        out(`skip ${q.id}: phone "${slug}" not in the database`);
-        continue;
+  try {
+    for (const q of queries.slice(0, limit)) {
+      for (const slug of q.phones) {
+        if (existing.has(`${q.id}|${slug}`)) continue;
+        const [phone] = await sql<{ id: string }[]>`select id from phones where slug = ${slug}`;
+        if (!phone) {
+          out(`skip ${q.id}: phone "${slug}" not in the database`);
+          continue;
+        }
+        const pool = await buildPool({
+          queryId: q.id,
+          query: q.text,
+          phoneId: phone.id,
+          phoneSlug: slug,
+          systems,
+          sampler,
+          topK: num('top-k', 20),
+          randomExtra: num('random', 5),
+        });
+        // Saved pair by pair, in one atomic step, so a pair is never half written.
+        entries.push(...pool);
+        writeAtomic(file('pool.jsonl'), entries.map((e) => JSON.stringify(e)).join('\n') + '\n');
+        done += 1;
+        if (done % 20 === 0) {
+          checkpoint(`chore: pool checkpoint (${entries.length} entries)`);
+          out(`pooled ${existing.size + done} of ${total} pairs`);
+        }
       }
-      const pool = await buildPool({
-        queryId: q.id,
-        query: q.text,
-        phoneId: phone.id,
-        phoneSlug: slug,
-        systems,
-        sampler,
-        topK: num('top-k', 20),
-        randomExtra: num('random', 5),
-      });
-      for (const e of pool) lines.push(JSON.stringify(e));
-      done += 1;
     }
+  } finally {
+    if (done > 0) checkpoint(`chore: pool checkpoint (${entries.length} entries)`);
+    out(`Pooled ${done} query-phone pairs. Pool now has ${JSON.stringify(poolStats(entries))}`);
+    await sql.end({ timeout: 5 });
   }
-  if (lines.length > 0)
-    writeFileSync(
-      file('pool.jsonl'),
-      (existsSync(file('pool.jsonl')) ? readFileSync(file('pool.jsonl'), 'utf8') : '') +
-        lines.join('\n') +
-        '\n',
-    );
-  const all = readPool();
-  out(`Pooled ${done} query-phone pairs. Pool now has ${JSON.stringify(poolStats(all))}`);
-  await sql.end({ timeout: 5 });
 }
 
 async function cmdLabel() {
@@ -318,24 +349,49 @@ async function cmdLabel() {
   };
   const budget = new CallBudget(ledgerPath(store()), pools);
   const j = JUDGES[name];
-  out(`${name}: ${batches.length} batches, budget remaining ${budget.remaining('wp10-oneoff')}`);
+  const rpm = num('rpm', j.rpm);
+  out(
+    `${name}: ${batches.length} batches, ${rpm} requests per minute, budget remaining ${budget.remaining('wp10-oneoff')}`,
+  );
+  const callLog = file(`calls-${name}.jsonl`);
+  mkdirSync(path.dirname(callLog), { recursive: true });
   let t = Date.now();
-  const r = await labelBatches({
-    judge: judgeClient(name),
-    budget,
-    pool: 'wp10-oneoff',
-    ledgerFile: file(`labels-${name}.jsonl`),
-    batches: opt('max-calls') ? batches.slice(0, Number(opt('max-calls'))) : batches,
-    pacer: new RequestPacer(
-      j.rpm,
-      j.tpm,
-      Date.now,
-      (ms) => new Promise((res) => setTimeout(res, ms)),
-    ),
-  });
+  // Workers label disjoint shares of the batches in one process, so one call budget and one pacer serve them all.
+  const workers = Math.max(1, num('concurrency', 1));
+  const judge = judgeClient(name, (call) => appendJsonLine(callLog, call));
+  const pacer = new RequestPacer(rpm, j.tpm, Date.now, sleep);
+  let written = 0;
+  let results;
+  try {
+    results = await Promise.all(
+      Array.from({ length: workers }, (_, w) =>
+        labelBatches({
+          judge,
+          budget,
+          pool: 'wp10-oneoff',
+          ledgerFile: file(`labels-${name}.jsonl`),
+          batches: batches.filter((_batch, i) => i % workers === w),
+          maxCalls: opt('max-calls') ? Number(opt('max-calls')) : undefined,
+          onBatch: () => {
+            written += 1;
+            if (written % 25 === 0) {
+              checkpoint(`chore: ${name} label checkpoint`);
+              out(`${name}: ${written} batches labeled this run`);
+            }
+          },
+          pacer,
+        }),
+      ),
+    );
+  } finally {
+    checkpoint(`chore: ${name} label checkpoint`);
+  }
+  const sum = (k: 'batchesDone' | 'batchesSkipped' | 'batchesFailed' | 'callsUsed') =>
+    results.reduce((n, r) => n + r[k], 0);
+  const reasons = [...new Set(results.map((r) => r.stoppedBecause))].join(', ');
   t = Date.now() - t;
   out(
-    `Stopped: ${r.stoppedBecause}. Done ${r.batchesDone}, skipped ${r.batchesSkipped}, failed ${r.batchesFailed}, calls ${r.callsUsed}, ${Math.round(t / 1000)} s. Rerun the same command to resume.`,
+    `Stopped: ${reasons}. Done ${sum('batchesDone')}, skipped ${sum('batchesSkipped')}, failed ${sum('batchesFailed')}, calls ${sum('callsUsed')}, ${Math.round(t / 1000)} s. Rerun the same command to resume.`,
   );
 }
 
@@ -366,9 +422,16 @@ function judged(): { items: JudgedItem[]; judges: string[] } {
 }
 
 function cmdReviewBuild() {
-  const { items } = judged();
+  const { items, judges } = judged();
   if (items.length === 0)
     throw new Error('No items judged by every judge yet. Run `label` for both judges first.');
+  const pooled = new Set(readPool().map((e) => `${e.queryId}|${e.key}`)).size;
+  const complete = judges.length === Object.keys(JUDGES).length && items.length === pooled;
+  if (!complete && !flag('partial'))
+    throw new Error(
+      `Only ${items.length} of ${pooled} pooled passages are labeled by ${Object.keys(JUDGES).join(' and ')}. ` +
+        'Finish `label` first so your grading is not wasted, or pass --partial.',
+    );
   const sample = selectAdjudicationSample(items, {
     fraction: num('fraction', 0.22),
     seed: num('seed', 1),
@@ -668,7 +731,7 @@ async function main() {
       return cmdPublish();
     default:
       out(
-        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V | publish --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank (pool); --batch --max-calls --daily-cap (label); --fraction --seed --force (review build); --record (review report); --count (review second); --excerpt-words (publish).',
+        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V | publish --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank --embed-rpm (pool); --batch --max-calls --daily-cap --rpm --concurrency (label); --fraction --seed --force --partial (review build); --record (review report); --count (review second); --excerpt-words (publish).',
       );
       process.exitCode = cmd ? 1 : 0;
   }

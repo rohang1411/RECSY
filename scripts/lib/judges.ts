@@ -10,7 +10,11 @@
  *
  * Used by: `scripts/eval-gold.ts` and `scripts/eval-answers.ts`.
  */
-import { createOpenAiCompatClient, type JudgeClient } from '@/services/eval/gold/judge';
+import {
+  createOpenAiCompatClient,
+  type JudgeCall,
+  type JudgeClient,
+} from '@/services/eval/gold/judge';
 
 export const JUDGES = {
   groq: {
@@ -20,6 +24,8 @@ export const JUDGES = {
     rpm: 25,
     tpm: 6500,
     reasoningEffort: 'low' as const,
+    maxTokens: 1500,
+    timeoutMs: 120_000,
   },
   nim: {
     baseUrl: 'https://integrate.api.nvidia.com/v1',
@@ -28,11 +34,14 @@ export const JUDGES = {
     rpm: 30,
     tpm: 1_000_000,
     reasoningEffort: undefined,
+    // It reasons before answering: 1,900 to 4,400 output tokens and up to 116 s per 10 passages in a probe.
+    maxTokens: 12_000,
+    timeoutMs: 400_000,
   },
 };
 export type JudgeName = keyof typeof JUDGES;
 
-export function judgeClient(name: JudgeName): JudgeClient {
+export function judgeClient(name: JudgeName, onCall?: (call: JudgeCall) => void): JudgeClient {
   const j = JUDGES[name];
   const apiKey = process.env[j.envKey]?.trim();
   if (!apiKey) throw new Error(`${j.envKey} is not set in .env.local`);
@@ -42,5 +51,8 @@ export function judgeClient(name: JudgeName): JudgeClient {
     apiKey,
     model: j.model,
     reasoningEffort: j.reasoningEffort,
+    maxTokens: j.maxTokens,
+    timeoutMs: j.timeoutMs,
+    onCall,
   });
 }
