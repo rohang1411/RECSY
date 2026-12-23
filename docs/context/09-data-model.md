@@ -65,6 +65,7 @@ Conventions enforced in review:
 | `job_runs`                                                       | One row per database-scheduled job run                                                             |
 | `chat_feedback`                                                  | A rating on an answer, with an optional reason and sentence                                        |
 | `eval_review_queue`                                              | Live cases picked for human review                                                                 |
+| `phone_alerts` (migration 0027)                                  | Phones a signed-in user follows for price-drop and new-review emails                               |
 
 All new tables have row-level security enabled with no public policy.
 

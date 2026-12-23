@@ -19,13 +19,14 @@ The code is merged. None of these can be done from an agent session.
 | Re-embed and audit stored sources                                 | `pnpm ingest:reembed --dry-run`, `pnpm sources:audit` (dry runs first), `pnpm catalog:coverage`                                                            |
 | Pin the model                                                     | probe with `pnpm eval:quota`, set `LLM_BALANCED_MODEL` and `LLM_ALLOW_PREVIEW_MODELS=false`; replace the deprecated Gemini 2.5 Pro id                      |
 | Load test a preview                                               | `pnpm load:ask`                                                                                                                                            |
+| Turn on price and review alerts                                   | apply migration 0027; set `EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` in Vercel and as GitHub variables and secret                            |
 | Turn on the MCP server                                            | set `MCP_API_KEYS`, see [docs/mcp.md](../mcp.md)                                                                                                           |
 | Publish the benchmark                                             | `pnpm eval:gold publish`, choose a licence, publish the folder                                                                                             |
 | Legacy signing key                                                | treat `legacy/android/app/key.jks` as exposed: it is in a public repository                                                                                |
 
 **Deferred:** baseline snapshot of production (WP-00); nuggets and pairwise preferences in the gold set; OAuth for MCP;
 Batch API, extraction cascade and answer cache (WP-40); "sources disagree" in the UI; non-English handling and
-price or review alerts (WP-43); the rest of the paid-launch gate (WP-02) and WP-44; measuring agent efficiency (WP-55).
+alerts for anonymous visitors (signed-in alerts are built); the rest of the paid-launch gate (WP-02) and WP-44; measuring agent efficiency (WP-55).
 Recommendation funnel counts (`budgetEligibleCount`) ignore live exchange rates.
 
 ### Backlog - Simulation Studio (decision D5 and D3, 2026-12-05)

@@ -83,7 +83,9 @@ describe('FK Chain & User History Cascade (WP-18 & Plan 25 Section 10.5 & Plan 2
     );
     expect(res.completed).toBe(true);
     expect(deleteUserMock).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111');
-    expect(mockDb.execute).toHaveBeenCalledTimes(6);
+    // Followed phones (migration 0027) are removed too.
+    expect(mockDb.execute).toHaveBeenCalledTimes(7);
+    expect(JSON.stringify(mockDb.execute.mock.calls)).toContain('DELETE FROM phone_alerts');
     setSupabaseAdminClientForTest(null);
   });
 

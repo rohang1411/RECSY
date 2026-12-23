@@ -182,3 +182,7 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-23 — Diversity rerank no longer ignores relevance
 
 - MMR compared fused rank scores of a few hundredths with cosine similarity of up to 1. Relevance is now scaled to 0..1 first. Hybrid recall@8 on the dev split went from 0.297 [run:2026-12-23-retrieval-v3-d0dd02-56d48c] to 0.492 [run:2026-12-23-retrieval-v3-d0dd02-6bca52]. Labels are provisional (LLM-judged, not yet human-checked), and two of the labelled searches name a phone that is not in the catalog. The answer eval was not rerun.
+
+### 2026-12-23 — Price-drop and new-review alerts
+
+- A signed-in user can follow a phone from its page and gets an email when its recorded (not estimated) price in their region falls, or when new sources arrive. Sent by `pnpm alerts:send`, run daily by the account maintenance workflow. Off until an email provider is configured and migration 0027 is applied; the button is hidden until then. Followed phones are in the account export and removed with the account.
