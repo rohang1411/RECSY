@@ -1,6 +1,6 @@
 # Retrieval — operator & developer guide
 
-**Status:** Shipped (Phase 3, 2026-04-21). Additional ADRs: [ADR 0011](../adr/0011-phone-qa-scope-images-home-ask-trace.md), [ADR 0012](../adr/0012-recommender-refine-rank-ui-and-empty-corpus-honesty.md).
+**Status:** Shipped. Additional ADRs: [ADR 0011](../adr/0011-phone-qa-scope-images-home-ask-trace.md), [ADR 0012](../adr/0012-recommender-refine-rank-ui-and-empty-corpus-honesty.md).
 **Code:** [`src/services/retrieval/`](../../src/services/retrieval/)
 **Rationale:** [ADR 0004 — Hybrid retrieval](../adr/0004-hybrid-retrieval.md)
 
@@ -241,8 +241,7 @@ See [ADR 0012](../adr/0012-recommender-refine-rank-ui-and-empty-corpus-honesty.m
   request. `LlmProvider.embed` is **not** cached (complexity vs
   savings) — we'll revisit when chat volume grows.
 - **English-only tsvector config.** Non-English queries will stem
-  poorly. Multi-language is Phase 8+.
+  poorly.
 - **Single-phone retrieval only.** Cross-phone comparison queries
   (`"pixel 9 vs iphone 15 camera"`) are handled at a higher layer by
-  running two phone-scoped retrievals and merging — see the upcoming
-  compare view.
+  running two phone-scoped retrievals and merging.

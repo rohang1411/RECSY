@@ -84,23 +84,6 @@ Gemini-enabled Wikipedia/GSMArena enrichment can promote only when
 | Local licensed media caching (needs a licence decision and storage) | Cache only license-approved assets to Supabase Storage, keep remote-only fallback for unknown rights, and prune orphaned media                           | Medium     |
 | Hot-launch workflow dispatch (optional; needs a new token)          | Optionally dispatch `ingest-on-new-phone.yml` for newly promoted hot launches behind an env flag; current promotion already sets `next_ingest_at = NULL` | Medium     |
 
-### P2 — Documentation cleanup
-
-| Item                                         | Action                                                                       |
-| -------------------------------------------- | ---------------------------------------------------------------------------- |
-| ADR 0001 Python ingestion row                | Replace with TypeScript ingestion + "see ADR 0003" pointer (tracked in §1d)  |
-| `docs/retrieval/README.md` stale header      | Remove "Phase 3, in progress" references; update to shipped state            |
-| `docs/scorecard/README.md` scheduled-job TBD | Replace with live `scorecard:auto` story per ADR 0015                        |
-| `automated_ingestion_pipeline_1.plan.md`     | Add superseded note or archive under `docs/ImplementationPlans/archive/`     |
-| Implementation plan commit hyperlinks        | Several plan files lack fix-commit links in their "Lessons Learned" sections |
-
-#### Recommended new ADRs
-
-| ADR                          | Decision to capture                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `0019-llm-response-cache.md` | LLM cache persistence semantics, key derivation (model + prompt hash), invalidation policy, bypass for streaming paths    |
-| `0020-api-rate-limiting.md`  | API rate-limiting policy (separate from ingest polite-HTTP): sliding window, per-IP, per-route limits, 429 response shape |
-
 ### P3 — Product backlog
 
 | Item                            | Notes                                                                                                                             |

@@ -205,3 +205,8 @@ are built; most have not yet been run against real data or live models.
 
 - `/internal/catalog` lists candidates that are neither promoted nor skipped, with their recorded blockers and claims, and lets the signed-in operator promote or skip one. It is behind `INTERNAL_DASHBOARD_ENABLED` and operator sign-in.
 - Closed from the pending list: the OEM page extractor and its tests already exist, and the missing unit and route tests are written. Resume checkpoints for catalog runs were not added: both jobs upsert candidates by stable key, so starting over does not duplicate rows (a MobileAPI restart does spend requests from the monthly budget again).
+
+### 2026-12-23 — Documentation cleanup
+
+- Added ADR 0024 (LLM response cache) and ADR 0025 (API rate limiting); the numbers 0019 and 0020 suggested earlier are taken. Fixed the scorecard README schedule and staleness rule, the retrieval README status, a plan link and the ADR index links.
+- Closed without change: ADR 0001 already points to ADR 0003 (`yt-dlp` is still used for transcripts), and no plan has a "Lessons Learned" section to add commit links to.
