@@ -34,6 +34,14 @@ const spec = {
 } as unknown as PhoneSpec;
 
 describe('extractClaims', () => {
+  it('reads a peak brightness written with a thousands separator as the whole number', () => {
+    const values = extractClaims(
+      'Peak brightness is 2,000 nits. We measured a maximum of 1,550 nits. It peaks at 800 nits.',
+    ).map((claim) => claim.value);
+
+    expect(values).toEqual([2000, 1550, 800]);
+  });
+
   it('reads each kind of claim with its sentence', () => {
     const claims = extractClaims(
       'The battery is 4,700 mAh. It charges at 27W wired and 21W wireless. The 6.3-inch display runs at 120Hz. It weighs 199 g with 12GB RAM and hits 2000 nits peak.',
