@@ -79,6 +79,15 @@ function resolveSingleCitation(
   };
 }
 
+/** Case, spacing and final punctuation do not change what is asked. */
+function normalizeQuestion(query: string): string {
+  return query
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[\s?.!]+$/, '');
+}
+
 export async function* runPhoneQnaStream(
   input: PhoneQnaInput,
 ): AsyncGenerator<QnaStreamEvent, void, undefined> {
@@ -212,9 +221,14 @@ export async function* runPhoneQnaStream(
     signal,
   };
 
-  // Cache first
+  // Cache first. The key is the whole prompt (excerpts, so the corpus version, and system text), with the
+  // question normalised so that a repeat typed differently is still an exact repeat. Not a semantic cache.
+  const cacheInput: ChatInput = {
+    ...chatInput,
+    messages: buildMessages(normalizeQuestion(query), retrieval, undefined),
+  };
   if (llm.lookupChat) {
-    const cached = await llm.lookupChat(chatInput);
+    const cached = await llm.lookupChat(cacheInput);
     if (cached) {
       log.debug({ phoneId, model: cached.model }, 'chat stream cache hit');
       const { newlyCited } = guard.push(
@@ -413,7 +427,7 @@ export async function* runPhoneQnaStream(
       'stream_hallucination_or_citation_repair',
     );
   } else if (llm.storeChat) {
-    llm.storeChat(chatInput, {
+    llm.storeChat(cacheInput, {
       text: guard.emitted,
       usage,
       model,
