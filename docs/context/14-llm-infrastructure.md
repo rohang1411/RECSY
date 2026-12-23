@@ -74,3 +74,10 @@ Tasks are classified dynamically by semantic complexity into three execution tie
 - **Prompt-level numeric rounding:** Structured prompts explicitly instruct the model to round numeric dimensions, weights, and screen sizes to at most 2 decimal places, preventing floating-point overflow and repeating decimal loops.
 - `LLM_CACHE_ENABLED=true` by default (sha256-keyed in Postgres).
 - All LLM calls observable via `pino` logs (`tokensIn`, `tokensOut`, `model`, `latencyMs`) and recorded in `llm_usage_events`.
+
+### Changes from Plan 35
+
+- Feature code names a task class on every chat and structured call; the gateway routes by it and never guesses from labels.
+- Each model call emits an OpenTelemetry GenAI span with token counts and an estimated cost. The price table is not verified.
+- `CHAT_SHORT_CITATION_IDS` (default off) shows the model short positions instead of chunk ids and expands them on the way back.
+- The query-embedding cache key is Unicode-normalised with collapsed whitespace.

@@ -2,6 +2,32 @@
 
 > This section tracks deliberately deferred work. Items are not bugs; they are conscious trade-offs. Each item includes an acceptance criteria and a rough difficulty.
 
+### Plan 35: built, waiting on the owner (2026-12-23)
+
+The code is merged. None of these can be done from an agent session.
+
+| Action                                                            | Command or place                                                                                                                                           |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apply migrations 0021 to 0026                                     | the manual `db-migrate.yml` workflow (`pnpm db:setup`), then `pnpm db:smoke`                                                                               |
+| Turn on database-scheduled jobs                                   | set `CRON_SECRET`, deploy, store the Vault secrets, run `drizzle/scheduler.sql`                                                                            |
+| Open the online review page                                       | set `INTERNAL_EVAL_TOKEN`, then `/internal/eval/review`; `pnpm eval:online sample` and `export`                                                            |
+| Decide whether exported real questions may go to free model tiers | D2 and D8 pull in different directions                                                                                                                     |
+| Back up and prune                                                 | set `BACKUP_DIR`, schedule `pnpm db:backup`, drill `pnpm db:restore`, then `pnpm db:prune --dry-run` and the repository variable `RETENTION_PRUNE_ENABLED` |
+| Build and grade the gold set                                      | copy the seed files to `$EVAL_PRIVATE_DIR/work/wp10/`, then `pnpm eval:gold pool`, `label --judge=groq`, `label --judge=nim`, `review build`               |
+| Run the harnesses                                                 | `pnpm eval:retrieval:v3`, `eval:answers`, `eval:recommender`, `eval:scorecard`, `eval:simulator`, `eval:tuning`, `eval:mcp`                                |
+| Then decide the flags                                             | `CHAT_SHORT_CITATION_IDS`, the LLM reranker, `PGVECTOR_ITERATIVE_SCAN` (`pnpm vector:plan-check`)                                                          |
+| Re-embed and audit stored sources                                 | `pnpm ingest:reembed --dry-run`, `pnpm sources:audit` (dry runs first), `pnpm catalog:coverage`                                                            |
+| Pin the model                                                     | probe with `pnpm eval:quota`, set `LLM_BALANCED_MODEL` and `LLM_ALLOW_PREVIEW_MODELS=false`; replace the deprecated Gemini 2.5 Pro id                      |
+| Load test a preview                                               | `pnpm load:ask`                                                                                                                                            |
+| Turn on the MCP server                                            | set `MCP_API_KEYS`, see [docs/mcp.md](../mcp.md)                                                                                                           |
+| Publish the benchmark                                             | `pnpm eval:gold publish`, choose a licence, publish the folder                                                                                             |
+| Legacy signing key                                                | treat `legacy/android/app/key.jks` as exposed: it is in a public repository                                                                                |
+
+**Deferred:** baseline snapshot of production (WP-00); nuggets and pairwise preferences in the gold set; OAuth for MCP;
+Batch API, extraction cascade and answer cache (WP-40); "sources disagree" in the UI; non-English handling and
+price or review alerts (WP-43); the rest of the paid-launch gate (WP-02) and WP-44; measuring agent efficiency (WP-55).
+Recommendation funnel counts (`budgetEligibleCount`) ignore live exchange rates.
+
 ### Backlog - Simulation Studio (decision D5 and D3, 2026-12-05)
 
 Owner decisions on Plan 35: **D5** keep the Simulation Studio (`/internal/eval` simulation shell and `simulation-runner.ts`) for now. **D3** correct the public record by quiet removal: the fabricated metrics were removed and retracted in place, with no separate dated public note. Retracted figures are kept only in `docs/Reports/08_RETRACTED_UNMEASURED_METRICS_HISTORY.md`.

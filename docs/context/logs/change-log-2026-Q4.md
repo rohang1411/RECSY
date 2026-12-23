@@ -3,6 +3,18 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-23 — Plan 35: evals, retrieval and ranking quality, operations and new features (PRs #99 to #150)
+
+No quality, latency or cost figure was measured for this work unless an `eval-runs/` record says so. The harnesses
+are built; most have not yet been run against real data or live models.
+
+- **Trust and tooling.** Fabricated metrics removed, metric provenance check, test isolation, content-addressed chunk ids, `AGENTS.md`, split context docs, private eval store and call budget.
+- **Evals.** Gold set tooling with two LLM judges and human adjudication, retrieval, answer, recommender, scorecard and multi-turn harnesses, online review queue with drift alarm and change triggers, public benchmark export, MCP agent tasks.
+- **Retrieval, answers and ranking.** Clean contextual embeddings, full-text query rewrite, calibrated abstention and fusion tuning tools, numeric and support checks, versioned scorecard fingerprint, tri-state hard features, source conflict, sponsorship and injection signals, optional short citation ids.
+- **Platform.** Typed model tasks through one gateway, GenAI spans with cost per call, load test, pgvector plan check, database-scheduled jobs, backups and pruning, dead code removal, refusal of a live Stripe key outside a commercial deployment.
+- **Features.** Answer and pick feedback, share links, "why not this phone?", removable constraint chips, source age on citations, accessibility fixes with an axe check in end-to-end tests, remote MCP server.
+- **Open.** Owner actions and deferred items are listed in [`../25-pending-tasks.md`](../25-pending-tasks.md).
+
 ### 2026-11-04 — Citation Tracing, Provenance Inspector & Recommender Decision Observatory (Plan 28, WP-01 through WP-07)
 
 - **Execution of Plan 28**: Shipped comprehensive citation provenance tracing, evidence verification, and recommender explainability architecture across Phone Q&A and Conversational Recommender pipelines:
