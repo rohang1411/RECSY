@@ -3,7 +3,7 @@
   "src/services/chat/answer.ts": "f0db3699bc7c8dba",
   "src/services/chat/abstention-model.json": "fd675ed2943fe1c2",
   "src/services/retrieval/rrf.ts": "7cb244ea0c9ddd02",
-  "src/services/retrieval/mmr.ts": "8b2f4d063fb44ed2",
+  "src/services/retrieval/mmr.ts": "2ee59668fdc1626c",
   "src/services/retrieval/llm-rerank.ts": "5c26a755ab9f6593",
   "src/services/retrieval/synonyms.ts": "90a49d9d4a5027fa",
   "src/services/recommender/extract-requirements.ts": "9753297b76287b31",
