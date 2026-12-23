@@ -39,7 +39,7 @@ After rows exist, `/p/[slug]` shows **Consensus scorecard** above the chat panel
 
 ## Automated scorecard
 
-Since ADR 0015, scorecard generation runs as a daily batch job:
+Since ADR 0015, scorecard generation runs as a scheduled batch job (four times a day):
 
 ```bash
 # Automated batch (respects staleness guard — skips recently scored phones)
@@ -52,7 +52,7 @@ pnpm scorecard:auto --force
 pnpm scorecard:auto --dry-run --limit 5
 ```
 
-The scheduler (`src/services/scorecard/scheduler.ts`) selects phones where `next_scorecard_at <= now()` or `null`, ordered by staleness. `src/services/scorecard/staleness.ts` derives a spec fingerprint (hash of `spec_json` + aspect definitions) so unchanged specs skip re-scoring. `scorecard_runs` records each run's outcome for telemetry.
+The scheduler (`src/services/scorecard/scheduler.ts`) selects phones where `next_scorecard_at <= now()` or `null`, ordered by staleness. `src/services/scorecard/staleness.ts` fingerprints the active chunks together with the scoring model and prompt, so a phone where none of them changed is not re-scored. `scorecard_runs` records each run's outcome for telemetry.
 
 See [ADR 0015](../adr/0015-automated-aspect-scorecard.md) for the full design.
 
@@ -68,7 +68,7 @@ See [ADR 0015](../adr/0015-automated-aspect-scorecard.md) for the full design.
 | `src/services/scorecard/extraction-schema.ts` | Zod schema for structured output           |
 | `scripts/scorecard-run.ts`                    | Manual CLI entry                           |
 | `scripts/scorecard-auto.ts`                   | Automated batch CLI                        |
-| `.github/workflows/scorecard-auto.yml`        | Daily cron (02:17 UTC)                     |
+| `.github/workflows/scorecard-auto.yml`        | Cron at 04:17, 10:17, 16:17 and 22:17 UTC  |
 
 ## Future work (tracked in §25 of context doc)
 
