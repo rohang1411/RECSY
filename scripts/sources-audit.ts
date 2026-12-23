@@ -2,7 +2,7 @@
 /**
  * Audit stored sources for spec conflicts, sponsorship, prompt injection and missing dates (Plan 35 WP-27).
  *
- * Contents: `pnpm sources:audit <conflicts|sponsorship|injection|dates> [--apply] [--limit=N] [--fetch]`.
+ * Contents: `pnpm sources:audit <conflicts|sponsorship|injection|dates> [--apply] [--limit=N] [--fetch] [--summary]`.
  *
  * Notes: every subcommand is a dry run unless `--apply` is given, and a dry run prints what it would flag so you can
  * read it first. The false-positive rate of these checks is not measured: read a dry run before applying.
@@ -17,8 +17,9 @@
  *  - `dates`: `sources.published_at` is NULL. Fills it from a date already in `raw_json`; with `--fetch` it also
  *    re-reads article pages through the polite HTTP layer (robots.txt, per-host rate limit) and parses the page's own
  *    date. It never uses the fetch time.
+ * `--summary` prints only the final count. Use it wherever the log is public: the detail lines quote source text.
  * To undo a flag by hand set `metadata.quarantineCleared` to true on the chunk; no later run overwrites it.
- * Needs `DATABASE_URL`; no LLM. Schedule the dry runs nightly in WP-35.
+ * Needs `DATABASE_URL`; no LLM. The dry runs run nightly in `data-maintenance.yml`.
  *
  * Used by: `pnpm sources:audit`.
  */
@@ -42,6 +43,7 @@ const opt = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.le
 const apply = args.includes('--apply');
 const limit = Number(opt('limit') ?? Infinity);
 const out = (s: string) => process.stdout.write(`${s}\n`);
+const detail = args.includes('--summary') ? () => {} : out;
 
 type Db = ReturnType<typeof getDb>;
 
@@ -85,10 +87,10 @@ async function conflicts(db: Db): Promise<void> {
       if (flagged >= limit) return;
       flagged += 1;
       const c = p.conflicts[0]!;
-      out(
+      detail(
         `${phone.brand} ${phone.model}  chunk ${p.chunkId}  ${c.key}: text ${c.value} vs catalog ${c.specValue}`,
       );
-      out(`    ${c.sentence.slice(0, 160)}`);
+      detail(`    ${c.sentence.slice(0, 160)}`);
     }
     if (apply) await applyPatches(db, plans);
   }
@@ -108,7 +110,7 @@ async function signals(db: Db, mode: 'sponsorship' | 'injection'): Promise<void>
     if (flagged >= limit) break;
     flagged += plans.length;
     const first = plans[0]!.patch;
-    out(
+    detail(
       `source ${sourceId}: ${plans.length} chunk(s)  ${String(first.sponsorEvidence ?? first.quarantineEvidence ?? (first.affiliate ? 'affiliate links' : '')).slice(0, 140)}`,
     );
     if (apply) await applyPatches(db, plans);
@@ -137,7 +139,7 @@ async function dates(db: Db): Promise<void> {
     }
     if (!iso) continue;
     found += 1;
-    out(`${row.url}  ->  ${iso}`);
+    detail(`${row.url}  ->  ${iso}`);
     if (apply)
       await db
         .update(sources)

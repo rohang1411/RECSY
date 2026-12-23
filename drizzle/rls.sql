@@ -82,6 +82,7 @@ ALTER TABLE billing_events          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE abuse_blocks            ENABLE ROW LEVEL SECURITY;
 ALTER TABLE platform_flags          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE account_requests        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE job_runs                ENABLE ROW LEVEL SECURITY;
 
 -- ---------------------------------------------------------------------------
 -- Role privilege revocations:
@@ -100,7 +101,7 @@ BEGIN
       EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM %I', r);
 
       -- Revoke all access on private operational and telemetry tables
-      EXECUTE format('REVOKE ALL ON TABLE scorecard_runs, llm_usage_events, benchmark_runs, benchmark_results, llm_cache, ingest_runs, rate_limits, recommendation_sessions, recommendation_clients, recommendation_shares, recommendation_turns, recommendation_feedback, chat_queries, crawl_queue, rate_limit_state, catalog_runs, catalog_source_profiles, catalog_snapshots, catalog_candidates, phone_identities, phone_configurations, catalog_source_claims, phone_media_assets, catalog_quality_issues, usage_counters, credit_wallets, credit_ledger, subscriptions, subscription_usage, query_leases, usage_daily_rollup, user_profiles, billing_customers, billing_orders, billing_events, abuse_blocks, platform_flags, account_requests FROM %I', r);
+      EXECUTE format('REVOKE ALL ON TABLE scorecard_runs, llm_usage_events, benchmark_runs, benchmark_results, llm_cache, ingest_runs, rate_limits, recommendation_sessions, recommendation_clients, recommendation_shares, recommendation_turns, recommendation_feedback, chat_queries, crawl_queue, rate_limit_state, catalog_runs, catalog_source_profiles, catalog_snapshots, catalog_candidates, phone_identities, phone_configurations, catalog_source_claims, phone_media_assets, catalog_quality_issues, usage_counters, credit_wallets, credit_ledger, subscriptions, subscription_usage, query_leases, usage_daily_rollup, user_profiles, billing_customers, billing_orders, billing_events, abuse_blocks, platform_flags, account_requests, job_runs FROM %I', r);
 
       -- Prevent bulk vector extraction over PostgREST on corpus tables
       EXECUTE format('REVOKE SELECT (embedding) ON chunks FROM %I', r);
@@ -113,6 +114,7 @@ BEGIN
         'recsy_settle_lease(uuid,text,text,text,integer,integer,integer,boolean,integer,integer)',
         'recsy_sweep_expired_leases(integer)',
         'recsy_link_device_to_user(uuid,text)',
+        'recsy_run_metering_maintenance()',
         'recsy_undo_lease_charge(query_leases)'
       ] LOOP
         IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = split_part(f, '(', 1)) THEN

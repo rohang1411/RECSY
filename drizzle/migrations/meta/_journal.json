@@ -169,6 +169,13 @@
       "when": 1793000000000,
       "tag": "0023_scorer_fingerprint",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793086400000,
+      "tag": "0024_job_runs",
+      "breakpoints": true
     }
   ]
 }
