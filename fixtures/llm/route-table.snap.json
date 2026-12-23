@@ -1,23 +1,23 @@
 {
   "tiers": {
     "fast": [
-      "groq:llama-3.1-8b-instant",
+      "groq:openai/gpt-oss-20b",
       "cerebras:llama3.1-8b",
       "openai:gpt-4o-mini",
       "gemini:gemini-3-flash-preview"
     ],
     "balanced": [
       "gemini:gemini-3-flash-preview",
-      "groq:llama-3.3-70b-versatile",
-      "nvidia:meta/llama-3.3-70b-instruct",
+      "groq:openai/gpt-oss-120b",
+      "nvidia:qwen/qwen4-35b-a3b",
       "github:gpt-4o-mini",
       "openai:gpt-4o-mini"
     ],
     "reasoning": [
       "gemini:gemini-2.5-pro",
       "openai:gpt-4o",
-      "nvidia:deepseek-ai/deepseek-r1",
-      "groq:llama-3.3-70b-versatile",
+      "nvidia:qwen/qwen4-35b-a3b",
+      "groq:openai/gpt-oss-120b",
       "github:Meta-Llama-3.1-70B-Instruct",
       "gemini:gemini-3-flash-preview"
     ]

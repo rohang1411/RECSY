@@ -61,6 +61,7 @@
     "eval:online": "tsx --import ./scripts/load-env.mjs scripts/eval-online.ts",
     "eval:mcp": "tsx --import ./scripts/load-env.mjs scripts/eval-mcp.ts",
     "eval:triggers": "tsx scripts/eval-triggers.ts",
+    "llm:check-models": "tsx --import ./scripts/load-env.mjs scripts/llm-check-models.ts",
     "eval:tuning": "tsx --import ./scripts/load-env.mjs scripts/eval-tuning.ts",
     "eval:recommender": "tsx --import ./scripts/load-env.mjs scripts/eval-recommender.ts",
     "eval:answers": "tsx --import ./scripts/load-env.mjs scripts/eval-answers.ts",

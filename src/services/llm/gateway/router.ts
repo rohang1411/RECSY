@@ -274,14 +274,14 @@ export class ModelRouter {
             ? 'gemini-2.5-pro'
             : 'gemini-2.5-flash'
           : byokProvider === 'groq'
-            ? 'llama-3.3-70b-versatile'
+            ? 'openai/gpt-oss-120b'
             : byokProvider === 'openai'
               ? targetTier === 'reasoning'
                 ? 'gpt-4o'
                 : 'gpt-4o-mini'
               : byokProvider === 'openrouter'
                 ? 'meta-llama/llama-3.3-70b-instruct'
-                : 'llama-3.1-8b-instant';
+                : 'openai/gpt-oss-20b';
       candidateCollector.push({
         providerId: byokProvider,
         model: defaultModel,

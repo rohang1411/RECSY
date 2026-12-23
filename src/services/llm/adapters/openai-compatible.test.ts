@@ -86,4 +86,64 @@ describe('OpenAiCompatibleAdapter', () => {
       ),
     ).rejects.toThrow(/Rate limit exceeded \(429\)/);
   });
+
+  it.each([
+    ['openai/gpt-oss-20b', 'low'],
+    ['qwen/qwen4-35b-a3b', undefined],
+  ])('sends the reasoning effort that %s needs', async (model, effort) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+        status: 200,
+      }),
+    );
+
+    await adapter.chat({ model, messages: [{ role: 'user', content: 'hi' }] }, model, 'gsk_test');
+
+    const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body)) as Record<string, unknown>;
+    expect(body.reasoning_effort).toBe(effort);
+  });
+
+  it('tells the model the field names of a structured reply', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ choices: [{ message: { content: '{"tool":"x"}' } }] }), {
+        status: 200,
+      }),
+    );
+
+    await adapter.structured(
+      {
+        model: 'm',
+        messages: [{ role: 'user', content: 'hi' }],
+        schema: z.object({ tool: z.string() }),
+        schemaName: 'ToolChoice',
+      },
+      'm',
+      'gsk_test',
+    );
+
+    const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(body.messages[0]!.content).toContain('"required":["tool"]');
+  });
+
+  it('keeps the status of a rate limit on a structured call, without a repair attempt', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('slow down', { status: 429 }));
+
+    await expect(
+      adapter.structured(
+        {
+          model: 'm',
+          messages: [{ role: 'user', content: 'hi' }],
+          schema: z.object({ tool: z.string() }),
+          schemaName: 'ToolChoice',
+        },
+        'm',
+        'gsk_test',
+      ),
+    ).rejects.toMatchObject({ context: { status: 429 } });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -336,7 +336,7 @@ describe('ModelRouter - Context Window, Circuit Breaker, Quota & Fallback', () =
       // Must not contain deep-tier models
       const models = resolution.candidates.map((c) => c.model);
       expect(models).not.toContain('gemini-2.5-pro');
-      expect(models).not.toContain('deepseek-ai/deepseek-r1');
+      expect(models).not.toContain('openai/gpt-oss-120b');
     });
 
     it('allows Pro subscribers to reach reasoning tier when requesting deep mode', () => {

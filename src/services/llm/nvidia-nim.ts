@@ -34,7 +34,7 @@ export class NvidiaNimProvider implements LlmProvider {
   constructor(opts: NvidiaNimProviderOptions = {}) {
     this.apiKey = opts.apiKey ?? env.NVIDIA_NIM_API_KEY ?? '';
     this.baseUrl = opts.baseUrl ?? 'https://integrate.api.nvidia.com/v1';
-    this.defaultModel = opts.defaultModel ?? 'meta/llama-3.1-70b-instruct';
+    this.defaultModel = opts.defaultModel ?? 'qwen/qwen4-35b-a3b';
   }
 
   private getAuthHeader(): Record<string, string> {

@@ -278,15 +278,15 @@ flowchart LR
 
 ### AI
 
-| Concern           | Choice                                                           | Version    | Why                                                                 |
-| ----------------- | ---------------------------------------------------------------- | ---------- | ------------------------------------------------------------------- |
-| Model Gateway     | `ModelGatewayProvider` (`src/services/llm/gateway/`)             | Custom     | Dynamic semantic routing, multi-provider key pooling, quota pacing  |
-| Primary Baseline  | `@ai-sdk/google` → `gemini-3-flash-preview`                      | 3.x        | Free tier, 1M context window, fast structured output & synthesis    |
-| Fast Tier Models  | Groq (`llama-3.1-8b-instant`), Cerebras (`llama3.1-8b`)          | OpenAI     | Ultra-low latency (~150ms) spec extractions, 100% free tier         |
-| Balanced Tier     | Gemini 3 Flash, Groq (`llama-3.3-70b`), NVIDIA (`llama-3.3-70b`) | OpenAI/SDK | High-quality conversational search, disambiguation, scorecard       |
-| Deep Reasoning    | Gemini 2.5 Pro (`gemini-2.5-pro`), NVIDIA (`deepseek-r1`)        | OpenAI/SDK | Complex trade-off analysis, ranker tie-breaking, evaluation sweeps  |
-| Embeddings        | `gemini-embedding-001`                                           | —          | 768 dim (Matryoshka-truncated), free tier, hardcoded in `gemini.ts` |
-| Schema Validation | Zod v4 + JSON Sanitizer                                          | 4.x        | Runtime validation, resilient markdown block stripping              |
+| Concern           | Choice                                                          | Version    | Why                                                                 |
+| ----------------- | --------------------------------------------------------------- | ---------- | ------------------------------------------------------------------- |
+| Model Gateway     | `ModelGatewayProvider` (`src/services/llm/gateway/`)            | Custom     | Dynamic semantic routing, multi-provider key pooling, quota pacing  |
+| Primary Baseline  | `@ai-sdk/google` → `gemini-3-flash-preview`                     | 3.x        | Free tier, 1M context window, fast structured output & synthesis    |
+| Fast Tier Models  | Groq (`openai/gpt-oss-20b`), Cerebras (`llama3.1-8b`)           | OpenAI     | Spec and requirement extraction on free tiers                       |
+| Balanced Tier     | Gemini 3 Flash, Groq (`gpt-oss-120b`), NVIDIA (`qwen4-35b-a3b`) | OpenAI/SDK | High-quality conversational search, disambiguation, scorecard       |
+| Deep Reasoning    | Gemini 2.5 Pro (`gemini-2.5-pro`), NVIDIA (`qwen4-35b-a3b`)     | OpenAI/SDK | Complex trade-off analysis, ranker tie-breaking, evaluation sweeps  |
+| Embeddings        | `gemini-embedding-001`                                          | —          | 768 dim (Matryoshka-truncated), free tier, hardcoded in `gemini.ts` |
+| Schema Validation | Zod v4 + JSON Sanitizer                                         | 4.x        | Runtime validation, resilient markdown block stripping              |
 
 ### Ingestion (Phase 2 — shipped 2026-04-21)
 

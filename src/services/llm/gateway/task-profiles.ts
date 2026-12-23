@@ -69,9 +69,9 @@ export const DEFAULT_TIER_MODEL_POOLS: Record<ExecutionTier, readonly ModelCandi
   fast: [
     {
       providerId: 'groq',
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
       maxTokens: 4096,
-      contextWindow: 128_000,
+      contextWindow: 131_072,
     },
     {
       providerId: 'cerebras',
@@ -103,13 +103,13 @@ export const DEFAULT_TIER_MODEL_POOLS: Record<ExecutionTier, readonly ModelCandi
     },
     {
       providerId: 'groq',
-      model: 'llama-3.3-70b-versatile',
+      model: 'openai/gpt-oss-120b',
       maxTokens: 8192,
-      contextWindow: 128_000,
+      contextWindow: 131_072,
     },
     {
       providerId: 'nvidia',
-      model: 'meta/llama-3.3-70b-instruct',
+      model: 'qwen/qwen4-35b-a3b',
       maxTokens: 4096,
       contextWindow: 128_000,
     },
@@ -142,15 +142,15 @@ export const DEFAULT_TIER_MODEL_POOLS: Record<ExecutionTier, readonly ModelCandi
     },
     {
       providerId: 'nvidia',
-      model: 'deepseek-ai/deepseek-r1',
+      model: 'qwen/qwen4-35b-a3b',
       maxTokens: 8192,
       contextWindow: 64_000,
     },
     {
       providerId: 'groq',
-      model: 'llama-3.3-70b-versatile',
+      model: 'openai/gpt-oss-120b',
       maxTokens: 8192,
-      contextWindow: 128_000,
+      contextWindow: 131_072,
     },
     {
       providerId: 'github',
