@@ -101,10 +101,10 @@ const normalise = (s: string) =>
  * The catalog phone a user means by free text. An exact model or "brand model" wins; otherwise a single partial
  * match. Several partial matches return their names so the caller can ask.
  */
-export function findPhoneByName(
-  catalog: readonly PhoneCatalogEntry[],
+export function findPhoneByName<T extends { readonly brand: string; readonly model: string }>(
+  catalog: readonly T[],
   text: string,
-): { phone: PhoneCatalogEntry } | { candidates: string[] } {
+): { phone: T } | { candidates: string[] } {
   const wanted = normalise(text);
   const names = catalog.map((phone) => ({
     phone,
