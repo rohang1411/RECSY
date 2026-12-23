@@ -63,7 +63,7 @@ export function RegionSelector({ activeRegion: initialActiveRegion }: RegionSele
         type="button"
         onClick={() => setIsOpen(true)}
         className="border-outline bg-background hover:border-primary hover:bg-primary hover:text-background focus-visible:bg-primary focus-visible:text-background flex min-w-[76px] cursor-pointer items-center justify-between gap-2 border px-3 py-1 text-[11px] font-bold tracking-wider uppercase transition-colors duration-150 focus-visible:outline-none"
-        aria-label={`Select region (current: ${activeRegion.label})`}
+        aria-label={`${activeRegion.countryCode} (${activeRegion.symbol}), select region, current: ${activeRegion.label}`}
       >
         <span>
           {activeRegion.countryCode} ({activeRegion.symbol})

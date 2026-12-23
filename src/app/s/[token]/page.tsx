@@ -31,7 +31,7 @@ export default async function SharedRecommendationPage({
   if (!snapshot) notFound();
 
   return (
-    <main className="px-grid-margin mx-auto max-w-3xl py-10">
+    <div className="px-grid-margin mx-auto max-w-3xl py-10">
       <p className="meta-label">Shared recommendation</p>
       <h1 className="font-display text-primary mt-3 text-3xl font-extrabold uppercase">
         Phones someone shortlisted with RECSY
@@ -72,6 +72,6 @@ export default async function SharedRecommendationPage({
           Get your own recommendation
         </Link>
       </p>
-    </main>
+    </div>
   );
 }

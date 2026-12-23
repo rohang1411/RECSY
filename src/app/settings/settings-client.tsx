@@ -125,6 +125,7 @@ function ByokKeyConfig() {
 
       <div className="grid gap-3 sm:grid-cols-[160px_1fr_auto]">
         <select
+          aria-label="API key provider"
           value={byokProvider}
           onChange={(e) =>
             setByokProvider(e.target.value as 'gemini' | 'groq' | 'nvidia' | 'cerebras' | 'openai')
