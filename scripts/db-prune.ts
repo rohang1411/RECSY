@@ -8,7 +8,10 @@
  * Normative reference: Plan 27 WP-01 Hotfixes (Step 7: Inactive anonymous recommendation sessions).
  *
  * Usage:
- *   pnpm db:prune [--dry-run] [--batch-size=500]
+ *   pnpm db:prune [--dry-run] [--retention] [--batch-size=500]
+ *
+ * `--retention` also deletes rows past the periods the privacy page states (chat queries 12 months, query leases
+ * 90 days, model call traces 12 months). Without it those rows are only counted (Plan 35 WP-36).
  */
 import { parseArgs } from 'node:util';
 import { closeDb, getPostgres } from '../src/services/db/client';
@@ -16,6 +19,8 @@ import { closeDb, getPostgres } from '../src/services/db/client';
 export interface PruneOptions {
   readonly dryRun?: boolean;
   readonly batchSize?: number;
+  /** Also delete rows past the privacy page's retention periods. */
+  readonly retention?: boolean;
 }
 
 export interface PruneResults {
@@ -29,6 +34,10 @@ export interface PruneResults {
   inactiveGuestSessions: number;
   orphanedRecommendationClients: number;
   inactiveRecommendationSessions: number;
+  /** Rows past the stated retention period. Deleted only with `retention`. */
+  expiredChatQueries: number;
+  expiredQueryLeases: number;
+  expiredUsageEvents: number;
 }
 
 export async function pruneRetention(
@@ -49,6 +58,9 @@ export async function pruneRetention(
     inactiveGuestSessions: 0,
     orphanedRecommendationClients: 0,
     inactiveRecommendationSessions: 0,
+    expiredChatQueries: 0,
+    expiredQueryLeases: 0,
+    expiredUsageEvents: 0,
   };
 
   // 1. LLM cache older than 30 days
@@ -255,6 +267,55 @@ export async function pruneRetention(
     results.orphanedRecommendationClients = totalPruned;
   }
 
+  // 10. Privacy page retention periods (Plan 35 WP-36). Counted always, deleted only with `retention`.
+  const enforce = !dryRun && Boolean(options.retention);
+
+  const [chatCount] = await sql`
+    SELECT count(*)::int as n FROM chat_queries WHERE created_at < now() - interval '12 months'
+  `;
+  results.expiredChatQueries = Number(chatCount?.n ?? 0);
+  if (enforce && results.expiredChatQueries > 0) {
+    await sql`
+      DELETE FROM chat_queries
+      WHERE id IN (
+        SELECT id FROM chat_queries
+        WHERE created_at < now() - interval '12 months'
+        LIMIT ${batchSize}
+      )
+    `;
+  }
+
+  const [leaseCount] = await sql`
+    SELECT count(*)::int as n FROM query_leases
+    WHERE status <> 'reserved' AND reserved_at < now() - interval '90 days'
+  `;
+  results.expiredQueryLeases = Number(leaseCount?.n ?? 0);
+  if (enforce && results.expiredQueryLeases > 0) {
+    await sql`
+      DELETE FROM query_leases
+      WHERE id IN (
+        SELECT id FROM query_leases
+        WHERE status <> 'reserved' AND reserved_at < now() - interval '90 days'
+        LIMIT ${batchSize}
+      )
+    `;
+  }
+
+  const [usageCount] = await sql`
+    SELECT count(*)::int as n FROM llm_usage_events WHERE created_at < now() - interval '12 months'
+  `;
+  results.expiredUsageEvents = Number(usageCount?.n ?? 0);
+  if (enforce && results.expiredUsageEvents > 0) {
+    await sql`
+      DELETE FROM llm_usage_events
+      WHERE id IN (
+        SELECT id FROM llm_usage_events
+        WHERE created_at < now() - interval '12 months'
+        LIMIT ${batchSize}
+      )
+    `;
+  }
+
   return results;
 }
 
@@ -263,6 +324,7 @@ async function main() {
     args: process.argv.slice(2),
     options: {
       'dry-run': { type: 'boolean', default: false },
+      retention: { type: 'boolean', default: false },
       'batch-size': { type: 'string', default: '500' },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -275,6 +337,7 @@ Usage: pnpm db:prune [options]
 
 Options:
   --dry-run          Count eligible records without deleting
+  --retention        Also delete rows past the privacy page's retention periods
   --batch-size N     Max rows to delete per table in one pass (default: 500)
   --help             Show help
 `);
@@ -288,7 +351,11 @@ Options:
   const sql = getPostgres();
 
   try {
-    const results = await pruneRetention(sql, { dryRun, batchSize });
+    const results = await pruneRetention(sql, {
+      dryRun,
+      batchSize,
+      retention: Boolean(args.retention),
+    });
 
     console.log('[db:prune] Summary of candidates:');
     for (const [category, count] of Object.entries(results)) {

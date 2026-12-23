@@ -224,6 +224,10 @@ export const env = createEnv({
     REVALIDATE_SECRET: z.string().min(32).optional(),
     /** Bearer token pg_cron presents to `/api/internal/jobs` (Plan 35 WP-35). Unset disables the route. */
     CRON_SECRET: z.string().min(32).optional(),
+    /** Private folder outside the repository for `pnpm db:backup` (Plan 35 WP-36). */
+    BACKUP_DIR: z.string().optional(),
+    /** Scratch database for `pnpm db:restore`. Never the app database. */
+    RESTORE_DATABASE_URL: z.string().optional(),
   },
 
   /**
@@ -379,6 +383,8 @@ export const env = createEnv({
     PERF_FLAGS_DEFAULT_JSON: process.env.PERF_FLAGS_DEFAULT_JSON,
     REVALIDATE_SECRET: process.env.REVALIDATE_SECRET,
     CRON_SECRET: process.env.CRON_SECRET,
+    BACKUP_DIR: process.env.BACKUP_DIR,
+    RESTORE_DATABASE_URL: process.env.RESTORE_DATABASE_URL,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
     NEXT_PUBLIC_SUPPORT_EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@recsy.com',
   },
