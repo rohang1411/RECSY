@@ -233,6 +233,10 @@ export const env = createEnv({
     BACKUP_DIR: z.string().optional(),
     /** Scratch database for `pnpm db:restore`. Never the app database. */
     RESTORE_DATABASE_URL: z.string().optional(),
+    /** Comma-separated keys (32+ characters each) for the remote MCP server at `/api/mcp`. Unset disables it. */
+    MCP_API_KEYS: z.string().optional(),
+    /** Model-calling MCP tool calls allowed per key per day (Plan 35 WP-41). */
+    MCP_LLM_CALLS_PER_DAY: z.coerce.number().int().min(0).default(100),
   },
 
   /**
@@ -391,6 +395,8 @@ export const env = createEnv({
     CRON_SECRET: process.env.CRON_SECRET,
     BACKUP_DIR: process.env.BACKUP_DIR,
     RESTORE_DATABASE_URL: process.env.RESTORE_DATABASE_URL,
+    MCP_API_KEYS: process.env.MCP_API_KEYS,
+    MCP_LLM_CALLS_PER_DAY: process.env.MCP_LLM_CALLS_PER_DAY,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
     NEXT_PUBLIC_SUPPORT_EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@recsy.com',
   },
