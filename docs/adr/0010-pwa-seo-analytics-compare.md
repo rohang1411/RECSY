@@ -30,3 +30,7 @@ Phase 7 intended to ship: installable **PWA** surface (at least manifest + icons
 - [ADR 0005 — e2e and evaluation](0005-e2e-and-evaluation.md)
 - [ADR 0009 — phone UX, images, compare](0009-phone-ux-images-compare.md)
 - [Eval docs](../eval/README.md)
+
+## Update 2026-12-23
+
+Both follow-ups are built: `public/sw.js` shows an offline page when a page load fails (it caches nothing else), and `/p/[slug]` has its own share image.

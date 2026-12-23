@@ -5,6 +5,7 @@ import localFont from 'next/font/local';
 
 import { AnalyticsClient } from '@/components/AnalyticsClient';
 import { AppHeader } from '@/components/AppHeader';
+import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { EntitlementProvider } from '@/components/quota/EntitlementProvider';
 import { AuthSheet } from '@/components/auth/AuthSheet';
@@ -70,6 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body
         className={`${inter.variable} ${hanken.variable} ${jetbrains.variable} bg-background text-foreground font-sans antialiased`}
       >
+        <ServiceWorkerRegistration />
         <ThemeProvider forcedTheme="dark" enableSystem={false}>
           <EntitlementProvider>
             <div className="flex min-h-dvh flex-col">

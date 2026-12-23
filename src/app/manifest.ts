@@ -1,8 +1,7 @@
 import type { MetadataRoute } from 'next';
 
 /**
- * PWA / installable metadata (no service worker — shell caching is a future
- * follow-up; see ADR 0010).
+ * PWA / installable metadata. The service worker (`public/sw.js`) only shows an offline page; see ADR 0010.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
