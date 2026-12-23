@@ -5,6 +5,7 @@
  * Gathers user profile, sessions, turns, chat queries, orders, ledger, and consents.
  * Excludes other people's data, abuse flags, and internal security identifiers.
  */
+import { logger } from '@/services/logger';
 import { sql } from 'drizzle-orm';
 import type { AppQueryDb } from '@/services/db/client';
 import { accountRequests } from '@/services/db/schema';
@@ -84,6 +85,37 @@ export interface UserExportData {
     totalUsed: number;
     byokUsed: number;
   }>;
+}
+
+/**
+ * Add the user's answer ratings. A separate query so that the export still works before migration 0025 is applied.
+ */
+async function attachAnswerFeedback(
+  db: AppQueryDb,
+  userId: string,
+  queries: UserExportData['chatQueries'],
+): Promise<void> {
+  if (queries.length === 0) return;
+  try {
+    const rows = await db.execute<{
+      query_id: string;
+      rating: string;
+      reason: string | null;
+      sentence: string | null;
+    }>(sql`
+      SELECT f.query_id, f.rating, f.reason, f.sentence
+        FROM chat_feedback f
+        JOIN chat_queries q ON q.id = f.query_id
+       WHERE q.user_id = ${userId}::uuid;
+    `);
+    const byQuery = new Map(Array.from(rows ?? [], (r) => [r.query_id, r]));
+    for (const query of queries) {
+      const f = byQuery.get(query.id);
+      if (f) query.feedback = { rating: f.rating, reason: f.reason, sentence: f.sentence };
+    }
+  } catch (err) {
+    logger.warn({ err }, 'answer feedback unavailable for export');
+  }
 }
 
 export async function exportUserData(db: AppQueryDb, userId: string): Promise<UserExportData> {
@@ -176,20 +208,15 @@ export async function exportUserData(db: AppQueryDb, userId: string): Promise<Us
     phone_id: string;
     query: string;
     created_at: Date | string;
-    rating: string | null;
-    reason: string | null;
-    sentence: string | null;
   };
   const chatRows = await db.execute<ChatRow>(sql`
-    SELECT q.id, q.phone_id, q.query, q.created_at, f.rating, f.reason, f.sentence
-      FROM chat_queries q
-      LEFT JOIN chat_feedback f ON f.query_id = q.id
-     WHERE q.user_id = ${userId}::uuid
-     ORDER BY q.created_at ASC;
+    SELECT id, phone_id, query, created_at
+      FROM chat_queries
+     WHERE user_id = ${userId}::uuid
+     ORDER BY created_at ASC;
   `);
 
-  const chatQueries = chatRows.map((c) => ({
-    ...(c.rating ? { feedback: { rating: c.rating, reason: c.reason, sentence: c.sentence } } : {}),
+  const chatQueries: UserExportData['chatQueries'] = chatRows.map((c) => ({
     id: c.id,
     phoneId: c.phone_id,
     query: c.query,
@@ -318,6 +345,8 @@ export async function exportUserData(db: AppQueryDb, userId: string): Promise<Us
     status: 'completed',
     completedAt: new Date(),
   });
+
+  await attachAnswerFeedback(db, userId, chatQueries);
 
   return {
     exportedAt: new Date().toISOString(),
