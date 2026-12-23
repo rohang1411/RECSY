@@ -15,6 +15,7 @@ import {
   consensusLabel,
   parseHumanLabels,
   selectAdjudicationSample,
+  withLatestGrades,
   type JudgedItem,
   type SampledItem,
 } from './adjudication';
@@ -129,5 +130,33 @@ describe('adjudicationReport', () => {
     const none = adjudicationReport(sample, {});
     expect(none.kappa).toBeNull();
     expect(none.accepted).toBe(false);
+  });
+});
+
+describe('a sheet built before every judge finished', () => {
+  const sample: SampledItem[] = [
+    { key: 'a', query: 'q', passage: 'p', llm: { nim: 3 }, stratum: 'random' },
+    { key: 'b', query: 'q', passage: 'p', llm: { nim: 0 }, stratum: 'random' },
+    { key: 'c', query: 'q', passage: 'p', llm: { nim: 2 }, stratum: 'random' },
+  ];
+
+  it('picks up the grades that arrived after it was built', () => {
+    const latest = new Map([['a', { nim: 3, groq: 1 }]]);
+    const out = withLatestGrades(sample, latest);
+    expect(out[0]!.llm).toEqual({ nim: 3, groq: 1 });
+    expect(out[1]!.llm).toEqual({ nim: 0 });
+  });
+
+  it('scores each judge only on the items that judge graded', () => {
+    const graded = withLatestGrades(
+      sample,
+      new Map([
+        ['a', { groq: 3 }],
+        ['b', { groq: 0 }],
+      ]),
+    );
+    const r = adjudicationReport(graded, { a: 3, b: 0, c: 2 }, { seed: 1 });
+    expect(r.perJudge.nim).toBeCloseTo(1);
+    expect(r.perJudge.groq).toBeCloseTo(1);
   });
 });

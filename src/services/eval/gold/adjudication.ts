@@ -1,8 +1,8 @@
 /**
  * Human adjudication of LLM relevance labels: sample selection, blind review page, import and report.
  *
- * Contents: `consensusLabel`, `selectAdjudicationSample`, `buildBlindReviewHtml`, `parseHumanLabels` and
- * `adjudicationReport`.
+ * Contents: `consensusLabel`, `selectAdjudicationSample`, `buildBlindReviewHtml`, `withLatestGrades`,
+ * `parseHumanLabels` and `adjudicationReport`.
  *
  * Notes: Plan 35 WP-10 step 4 and owner decision D4 (the owner adjudicates 20 to 25 percent of LLM labels).
  * The sample mixes two strata. The `random` stratum (at least half the sample, proportional across consensus
@@ -160,6 +160,17 @@ refresh();
 </script></body></html>`;
 }
 
+/**
+ * A sheet can be built before every judge has finished, because the page never shows a judge's grade. This
+ * adds the grades that arrived since, so the report compares the owner against every judge that has one.
+ */
+export function withLatestGrades(
+  sample: readonly SampledItem[],
+  latest: ReadonlyMap<string, Readonly<Record<string, number>>>,
+): SampledItem[] {
+  return sample.map((s) => ({ ...s, llm: { ...s.llm, ...latest.get(s.key) } }));
+}
+
 export interface HumanLabels {
   readonly labels: Readonly<Record<string, number>>;
   readonly unknownKeys: readonly string[];
@@ -209,11 +220,12 @@ export function adjudicationReport(
   const kappa = pairs.length >= 2 ? bootstrapKappa(pairs, { seed: options.seed }) : null;
   const judges = new Set(random.flatMap((s) => Object.keys(s.llm)));
   const perJudge: Record<string, number | null> = {};
-  for (const j of judges)
-    perJudge[j] =
-      pairs.length >= 2
-        ? weightedKappa(random.map((s) => ({ a: s.llm[j]!, b: human[s.key]! })))
-        : null;
+  for (const j of judges) {
+    const own = random
+      .filter((s) => s.llm[j] !== undefined)
+      .map((s) => ({ a: s.llm[j]!, b: human[s.key]! }));
+    perJudge[j] = own.length >= 2 ? weightedKappa(own) : null;
+  }
   const big = graded.filter((s) => Math.abs(consensusLabel(s.llm) - human[s.key]!) >= 2).length;
   return {
     nRandom: random.length,
