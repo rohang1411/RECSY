@@ -8,13 +8,16 @@
 import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type * as EnvExports from '@/env';
 import type { HybridRetriever } from '@/services/retrieval/retriever';
 import type { RetrievalResult } from '@/services/retrieval/types';
+
+type EnvModule = typeof EnvExports;
 
 const flags = vi.hoisted(() => ({ short: false }));
 
 vi.mock('@/env', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/env')>();
+  const real = await importOriginal<EnvModule>();
   return {
     env: new Proxy(real.env, {
       get: (target, key) =>
