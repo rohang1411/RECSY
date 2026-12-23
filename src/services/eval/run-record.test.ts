@@ -95,6 +95,14 @@ describe('wilsonInterval', () => {
     expect(hi0).toBeCloseTo(0.278, 2);
   });
 
+  it('never puts a bound past the proportion itself, so a record accepts it', () => {
+    // 0 of 3 used to give a lower bound of 5.6e-17, which failed the record schema.
+    for (let n = 1; n <= 200; n += 1) {
+      expect(wilsonInterval(0, n)[0]).toBeLessThanOrEqual(0);
+      expect(wilsonInterval(n, n)[1]).toBeGreaterThanOrEqual(1);
+    }
+  });
+
   it('rejects impossible counts', () => {
     expect(() => wilsonInterval(11, 10)).toThrow();
     expect(() => wilsonInterval(1, 0)).toThrow();

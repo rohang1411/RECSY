@@ -5,6 +5,8 @@
  * Contents: for each of the thirty tasks, a model reads the server's own tool list and picks a tool and its
  * arguments; the choice is scored against the task.
  *
+ * A task whose call fails is listed under `errored` and left out of the counts; `--only=id,id` reruns those.
+ *
  * Notes: one model call per task, so thirty per run, paced by `--rpm` (default 4, under the Gemini free-tier
  * limit of 5 per minute per model). The tool list comes from the server code, so no running server or database
  * is needed.
@@ -56,26 +58,41 @@ async function main() {
     (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   );
   const results = [];
-  for (const task of MCP_TASKS) {
+  const errored: string[] = [];
+  const models = new Set<string>();
+  const only = process.argv
+    .find((a) => a.startsWith('--only='))
+    ?.slice(7)
+    .split(',');
+  for (const task of MCP_TASKS.filter((t) => !only || only.includes(t.id))) {
     await pacer.wait(0);
-    const out = await llm.structured({
-      model: env.LLM_CHAT_MODEL,
-      messages: [
-        {
-          role: 'system',
-          content: `You can call exactly one of these tools. Reply with its name and arguments.\n${JSON.stringify(tools)}`,
-        },
-        { role: 'user', content: task.prompt },
-      ],
-      schema: choiceSchema,
-      schemaName: 'ToolChoice',
-      temperature: 0,
-      usageContext: { area: 'Evaluation', feature: 'MCP tool choice', taskClass: 'EXTRACTION' },
-    });
-    const { tool, ...args } = out.value;
-    results.push(scoreMcpChoice(task, { tool, args }));
+    try {
+      const out = await llm.structured({
+        model: env.LLM_CHAT_MODEL,
+        messages: [
+          {
+            role: 'system',
+            content: `You can call exactly one of these tools. Reply with its name and arguments.\n${JSON.stringify(tools)}`,
+          },
+          { role: 'user', content: task.prompt },
+        ],
+        schema: choiceSchema,
+        schemaName: 'ToolChoice',
+        temperature: 0,
+        usageContext: { area: 'Evaluation', feature: 'MCP tool choice', taskClass: 'EXTRACTION' },
+      });
+      const { tool, ...args } = out.value;
+      models.add(out.model);
+      results.push(scoreMcpChoice(task, { tool, args }));
+    } catch (error) {
+      errored.push(task.id);
+      process.stderr.write(
+        `[eval:mcp] ${task.id}: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    }
   }
-  process.stdout.write(JSON.stringify(summariseMcpResults(results), null, 2) + '\n');
+  const summary = { ...summariseMcpResults(results), errored, models: [...models] };
+  process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
 }
 
 main()

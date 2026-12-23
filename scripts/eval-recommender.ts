@@ -226,7 +226,10 @@ async function cmdRank() {
       const entry = catalog.find((x) => x.phoneId === p.phoneId);
       return entry ? [entry] : [];
     });
+    const requirements = personaRequirements(c.gold);
     return evaluatePersona({
+      keeps: (entry) =>
+        rankCandidates([entry], requirements, weights, { now }).funnel?.specEligibleCount === 1,
       id: c.query.id,
       gold: c.gold,
       expectInfeasible: c.query.answerability === 'unanswerable',
@@ -248,6 +251,7 @@ async function cmdRank() {
   out(`infeasible but got picks     ${fmt(s.infeasibleWithPicks)}`);
   out(`personas with wrongly excl.  ${fmt(s.wronglyExcludedPersonas)}`);
   out(`phones wrongly excluded (summed over personas): ${s.wronglyExcludedPhones}`);
+  out(`personas with undecidable  ${fmt(s.undecidablePersonas)}`);
   out(`coverage: ${s.coverage.distinct} distinct phones picked of ${s.coverage.catalog}`);
   if (flag('record')) {
     const metrics: Record<string, { value: number; ci95: [number, number] | null }> = {};
@@ -259,6 +263,7 @@ async function cmdRank() {
     add('feasible-but-empty-rate', s.feasibleButEmpty);
     add('infeasible-with-picks-rate', s.infeasibleWithPicks);
     add('wrongly-excluded-persona-rate', s.wronglyExcludedPersonas);
+    add('undecidable-persona-rate', s.undecidablePersonas);
     metrics['catalog-coverage'] = {
       value: s.coverage.distinct / (s.coverage.catalog || 1),
       ci95: null,
