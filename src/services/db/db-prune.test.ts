@@ -109,6 +109,33 @@ describe('db-prune retention logic (Plan 27 WP-01 & WP-11)', () => {
     }
   });
 
+  it('deletes past-retention rows only when retention is asked for', async () => {
+    const run = async (retention: boolean) => {
+      const deletes: string[] = [];
+      const mockSql = vi.fn((strings: TemplateStringsArray, ..._values: unknown[]) => {
+        const query = strings.join('?').trim();
+        if (query.startsWith('DELETE')) deletes.push(query);
+        const past = /FROM (chat_queries|query_leases|llm_usage_events)/.test(query);
+        return Promise.resolve(query.includes('count(*)') ? [{ n: past ? 3 : 0 }] : []);
+      }) as unknown as SqlMock;
+      const results = await pruneRetention(mockSql, { retention, batchSize: 100 });
+      return { results, deletes };
+    };
+
+    const counted = await run(false);
+    expect(counted.results.expiredChatQueries).toBe(3);
+    expect(counted.deletes).toHaveLength(0);
+
+    const enforced = await run(true);
+    expect(enforced.deletes.map((q) => /DELETE FROM (\w+)/.exec(q)![1])).toEqual([
+      'chat_queries',
+      'query_leases',
+      'llm_usage_events',
+    ]);
+    // A lease still reserved is never pruned.
+    expect(enforced.deletes[1]).toContain("status <> 'reserved'");
+  });
+
   it('prunes orphaned recommendation clients with no sessions', async () => {
     const executedQueries: string[] = [];
 
