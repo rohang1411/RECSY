@@ -13,8 +13,8 @@ import type { AspectName } from '@/lib/constants';
 import type { ExchangeRates } from '@/services/catalog/currency';
 
 import type { PhoneCatalogEntry } from './catalog';
+import { listConstraints } from './constraints';
 import { aspectsByWeight, passesHardFilters, rankCandidates } from './match';
-import { detectPlatformPreferenceFromRequirements } from './requirements-merge';
 import type { UserRequirements } from './requirements-schema';
 
 export type WhyNot =
@@ -36,43 +36,6 @@ export interface WhyNotInput {
   readonly now?: Date;
 }
 
-/** Requirement sets with exactly one constraint removed, each labelled with what was removed. */
-function relaxations(r: UserRequirements): [string, UserRequirements][] {
-  const out: [string, UserRequirements][] = [];
-  if (r.budget_usd || r.budget_local) {
-    out.push(['your budget', { ...r, budget_usd: null, budget_local: null }]);
-  }
-  const brands = r.brand_preference;
-  if (brands.disliked.length > 0) {
-    out.push(['the brands you excluded', { ...r, brand_preference: { ...brands, disliked: [] } }]);
-  }
-  // The platform gate reads must-haves and use cases, so it is removed from both at once.
-  const namesPlatform = (text: string) =>
-    detectPlatformPreferenceFromRequirements({ ...r, must_haves: [text], use_cases: [] }) !== null;
-  const platform = detectPlatformPreferenceFromRequirements(r);
-  if (platform) {
-    out.push([
-      `your ${platform === 'ios' ? 'iPhone' : 'Android'} preference`,
-      {
-        ...r,
-        must_haves: r.must_haves.filter((x) => !namesPlatform(x)),
-        use_cases: r.use_cases.filter((x) => !namesPlatform(x)),
-      },
-    ]);
-  }
-  if (r.form_factor) out.push(['your size or weight limits', { ...r, form_factor: undefined }]);
-  for (const m of r.must_haves.filter((x) => !namesPlatform(x))) {
-    out.push([`“${m}”`, { ...r, must_haves: r.must_haves.filter((x) => x !== m) }]);
-  }
-  for (const d of r.deal_breakers) {
-    out.push([
-      `your deal-breaker “${d}”`,
-      { ...r, deal_breakers: r.deal_breakers.filter((x) => x !== d) },
-    ]);
-  }
-  return out;
-}
-
 export function explainWhyNot(input: WhyNotInput): WhyNot {
   const { phone, picks, requirements, defaultWeights, exchangeRates, now } = input;
   if (picks.some((p) => p.phoneId === phone.phoneId)) return { kind: 'picked' };
@@ -82,9 +45,9 @@ export function explainWhyNot(input: WhyNotInput): WhyNot {
     rankCandidates([phone], r, defaultWeights, options).picks.length > 0;
 
   if (!survives(requirements)) {
-    const reasons = relaxations(requirements)
-      .filter(([, relaxed]) => survives(relaxed))
-      .map(([label]) => label);
+    const reasons = listConstraints(requirements)
+      .filter((c) => survives(c.remove(requirements)))
+      .map((c) => c.reason);
     if (reasons.length === 0) {
       const oldButOtherwiseFine = passesHardFilters(phone, requirements, {
         relaxBudgetMax: false,
