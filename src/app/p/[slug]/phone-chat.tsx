@@ -25,6 +25,7 @@ import { readNdjson } from '@/lib/ndjson';
 import { markUnverified } from '@/lib/unverified';
 import { AnswerFeedback } from '@/components/feedback/AnswerFeedback';
 import type { ResolvedCitation } from '@/services/chat/citations';
+import type { SourceDisagreement } from '@/services/chat/source-disagreements';
 import type { QuotaSnapshotLite } from '@/services/metering/types';
 
 const CITATION_TAG =
@@ -47,6 +48,7 @@ type StreamEvent =
       streamed?: boolean;
       citationRepairs?: number;
       unverifiedSentences?: string[];
+      sourceDisagreements?: SourceDisagreement[];
     }
   | { type: 'error'; code: string; message: string; quota?: QuotaSnapshotLite }
   | { type: 'quota'; quota: QuotaSnapshotLite };
@@ -113,11 +115,38 @@ function AnswerBody({
   return <div className="text-primary text-base leading-7 whitespace-pre-wrap">{parts}</div>;
 }
 
+function SourcesDisagree({ disagreements }: { disagreements: readonly SourceDisagreement[] }) {
+  if (disagreements.length === 0) return null;
+  return (
+    <aside data-testid="sources-disagree" className="mt-5 border-l-2 border-amber-500 pl-4">
+      <p className="meta-label text-primary">Sources disagree</p>
+      <ul className="text-secondary mt-2 space-y-1 text-sm">
+        {disagreements.map((d) => (
+          <li key={d.label}>
+            {d.label}:{' '}
+            {d.values.map((v, i) => (
+              <span key={v.value}>
+                {i > 0 ? ', ' : null}
+                {v.value} (
+                <a href={v.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                  {v.sourceTitle}
+                </a>
+                )
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
 export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState('');
   const [citations, setCitations] = useState<ResolvedCitation[]>([]);
   const [unverified, setUnverified] = useState<string[]>([]);
+  const [disagreements, setDisagreements] = useState<SourceDisagreement[]>([]);
   const [queryId, setQueryId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [statusStage, setStatusStage] = useState<'retrieving' | 'generating' | null>(null);
@@ -148,6 +177,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
     setAnswer('');
     setCitations([]);
     setUnverified([]);
+    setDisagreements([]);
     setQueryId(null);
     setMeta(null);
     quotaStore.setPipFlash('pulse');
@@ -212,6 +242,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
             setStatusStage(null);
             setCitations(evt.citations);
             setUnverified(evt.unverifiedSentences ?? []);
+            setDisagreements(evt.sourceDisagreements ?? []);
             setQueryId(evt.queryId ?? null);
             setMeta({
               retrievalMs: evt.retrievalMs,
@@ -334,6 +365,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
           <article className="border-outline-variant border-t p-5">
             <p className="meta-label text-primary mb-4">Answer</p>
             <AnswerBody text={answer} citations={citations} unverified={unverified} />
+            <SourcesDisagree disagreements={disagreements} />
             {queryId && !busy ? <AnswerFeedback key={queryId} queryId={queryId} /> : null}
             {meta?.retrievalMs != null ? (
               <p className="text-muted-foreground mt-5 font-mono text-xs">

@@ -12,7 +12,7 @@
  * marks a chunk for review or quarantine, not a verified error. The false-positive rate is not measured; run
  * `pnpm sources:audit conflicts` (dry run) and read what it flags before `--apply`.
  *
- * Used by: `scripts/sources-audit.ts`.
+ * Used by: `scripts/sources-audit.ts`, `src/services/chat/source-disagreements.ts`.
  */
 import type { PhoneSpec } from '@/features/phones/schema';
 
@@ -134,12 +134,17 @@ function foreignVariant(sentence: string, modelTokens: ReadonlySet<string>): boo
   return words.some((w) => VARIANT_WORDS.includes(w) && !modelTokens.has(w));
 }
 
-export function findSpecConflicts(text: string, model: string, spec: PhoneSpec): SpecConflict[] {
+/** Claims in `text` that are about this phone: comparisons and other variants are left out. */
+export function claimsAboutThisPhone(text: string, model: string): SpecClaim[] {
   const modelTokens = new Set(model.toLowerCase().match(/[a-z]+/g) ?? []);
+  return extractClaims(text).filter(
+    (claim) => !COMPARISON.test(claim.sentence) && !foreignVariant(claim.sentence, modelTokens),
+  );
+}
+
+export function findSpecConflicts(text: string, model: string, spec: PhoneSpec): SpecConflict[] {
   const out: SpecConflict[] = [];
-  for (const claim of extractClaims(text)) {
-    if (COMPARISON.test(claim.sentence)) continue;
-    if (foreignVariant(claim.sentence, modelTokens)) continue;
+  for (const claim of claimsAboutThisPhone(text, model)) {
     const truth = specValue(spec, claim.key);
     // A catalog value of 0 for wattage can be an unrecorded value (see hard-features.ts), so it cannot refute a claim.
     if (truth === null || (truth === 0 && claim.key.endsWith('_w'))) continue;
