@@ -26,6 +26,42 @@ const eslintConfig = defineConfig([
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: 'dangerouslySetInnerHTML is forbidden to prevent XSS vulnerabilities.',
         },
+        {
+          selector:
+            "Property[key.name='headers'] > ObjectExpression Literal[value=/[^\\x00-\\x7F]/]",
+          message:
+            'HTTP header values must be ASCII: a non-ASCII character makes the header fail silently.',
+        },
+        {
+          selector:
+            "Property[key.name='headers'] > ObjectExpression TemplateElement[value.raw=/[^\\x00-\\x7F]/]",
+          message:
+            'HTTP header values must be ASCII: a non-ASCII character makes the header fail silently.',
+        },
+        {
+          selector:
+            'VariableDeclarator[id.name=/[Hh]eaders$/] ObjectExpression Literal[value=/[^\\x00-\\x7F]/]',
+          message:
+            'HTTP header values must be ASCII: a non-ASCII character makes the header fail silently.',
+        },
+        {
+          selector:
+            'AssignmentExpression[left.object.name=/[Hh]eaders$/] > Literal.right[value=/[^\\x00-\\x7F]/]',
+          message:
+            'HTTP header values must be ASCII: a non-ASCII character makes the header fail silently.',
+        },
+        {
+          selector:
+            'CallExpression[callee.property.name=/^(set|append)$/][callee.object.name=/[Hh]eaders$/] > Literal[value=/[^\\x00-\\x7F]/]',
+          message:
+            'HTTP header values must be ASCII: a non-ASCII character makes the header fail silently.',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(set|append)$/][callee.object.property.name='headers'] > Literal[value=/[^\\x00-\\x7F]/]",
+          message:
+            'HTTP header values must be ASCII: a non-ASCII character makes the header fail silently.',
+        },
       ],
       '@typescript-eslint/consistent-type-imports': [
         'warn',

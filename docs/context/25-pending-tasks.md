@@ -95,12 +95,3 @@ Gemini-enabled Wikipedia/GSMArena enrichment can promote only when
 | Gemini Pro tie-break            | When `scoresTied` and the Pro model is available, use it to break ties with a reasoning summary                                   |
 | Score calibration               | z-score or price-bracket normalization on aspect scores; prevents budget and flagship phones from sharing the same absolute scale |
 | `discover`-time candidate dedup | Cross-adapter dedup at `discover` time to avoid ingesting the same YouTube video via both channel-feed and direct-search paths    |
-
-### P3 — Code-quality refactors
-
-| Item                                    | Notes                                                                                                                                              |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import type` consolidation             | Several service files use `import` where `import type` is sufficient; ESLint `@typescript-eslint/consistent-type-imports` could auto-fix           |
-| Non-ASCII HTTP header lint rule         | An ESLint rule banning non-ASCII characters in string literals used as HTTP header values would have caught the Phase 2 em-dash bug at commit time |
-| `getDb()` → `useDb()` rename            | `getDb` returns a singleton, not a factory; `useDb` better signals the DI pattern                                                                  |
-| Recommender `session.ts` session expiry | Implemented in `scripts/db-prune.ts` (prunes inactive sessions > 90d in bounded 500-row batches)                                                   |

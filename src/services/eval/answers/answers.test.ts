@@ -17,7 +17,6 @@ import { analyzeAnswer, declined, summarizeAnswers, type Answerability } from '.
 import { collectAnswer, type AnswerRecord } from './collect';
 
 const A = '11111111-1111-4111-8111-111111111111';
-const B = '22222222-2222-4222-8222-222222222222';
 const GHOST = '99999999-9999-4999-8999-999999999999';
 
 async function* stream(events: (QnaStreamEvent | Error)[]): AsyncGenerator<QnaStreamEvent> {

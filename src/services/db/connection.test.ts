@@ -8,13 +8,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getPostgres, pingDatabase } from './client';
+import type * as Connection from './connection';
 import { normalizeDatabaseUrl, shouldPreferIpv4ForDatabaseUrl } from './connection';
 
 // No unit test may open a real Postgres connection (Plan 35 WP-03): the client factory
 // is replaced with a fake whose queries reject, which models an unreachable database.
 const fakeClientBehavior = vi.hoisted(() => ({ rejectQueries: true }));
 vi.mock('./connection', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./connection')>();
+  const actual = await importOriginal<typeof Connection>();
   return {
     ...actual,
     createPostgresClient: vi.fn(() => {
