@@ -187,9 +187,11 @@ export default function AboutPage() {
           {steps.map((s) => (
             <div key={s.step} className="bg-background flex flex-col justify-between p-6">
               <div>
-                <span className="font-display text-primary/20 text-5xl font-extrabold">
-                  {s.step}
-                </span>
+                <span
+                  aria-hidden
+                  data-n={s.step}
+                  className="font-display text-primary/20 text-5xl font-extrabold before:content-[attr(data-n)]"
+                />
                 <h3 className="text-primary font-display mt-3 text-2xl font-bold uppercase">
                   {s.title}
                 </h3>

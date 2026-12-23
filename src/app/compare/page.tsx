@@ -181,7 +181,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
         {compareOptions.length > 0 ? <ComparePhonePickers options={compareOptions} /> : null}
         <p className="text-muted-foreground mt-5 text-sm">
           You can also start from{' '}
-          <Link className="text-primary hover:underline" href="/browse">
+          <Link className="text-primary underline" href="/browse">
             Browse
           </Link>
           .
