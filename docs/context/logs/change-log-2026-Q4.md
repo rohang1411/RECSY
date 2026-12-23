@@ -223,3 +223,7 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-23 — Offline page
 
 - `public/sw.js` shows `public/offline.html` when a page load fails. It caches nothing else and always asks the network first. To remove it, ship a `sw.js` that unregisters itself; deleting the file is not enough for every browser at once.
+
+### 2026-12-23 — Pending list brought up to date
+
+- The owner table and the remaining backlog rows in `docs/context/25-pending-tasks.md` now match the code.
