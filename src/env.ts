@@ -197,6 +197,11 @@ export const env = createEnv({
       .default('false')
       .transform((v) => v.toLowerCase() === 'true'),
     BILLING_ALLOWLIST_EMAILS: z.string().optional(),
+    // Plan 35 WP-40: the model cites sources as [c:1] instead of the full chunk ID. Off until quality is compared.
+    CHAT_SHORT_CITATION_IDS: z
+      .string()
+      .default('false')
+      .transform((v) => v.toLowerCase() === 'true'),
     BILLING_PROVIDER: z.enum(['stripe', 'fake']).default('stripe'),
     STRIPE_MODE: z.enum(['test', 'live']).optional(),
     STRIPE_SECRET_KEY: z.string().optional(),
@@ -363,6 +368,7 @@ export const env = createEnv({
     TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
     BILLING_ENABLED: process.env.BILLING_ENABLED ?? 'false',
     BILLING_ALLOWLIST_EMAILS: process.env.BILLING_ALLOWLIST_EMAILS,
+    CHAT_SHORT_CITATION_IDS: process.env.CHAT_SHORT_CITATION_IDS ?? 'false',
     BILLING_PROVIDER: process.env.BILLING_PROVIDER ?? 'stripe',
     STRIPE_MODE: process.env.STRIPE_MODE,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
