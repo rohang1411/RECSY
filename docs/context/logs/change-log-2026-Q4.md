@@ -197,6 +197,10 @@ are built; most have not yet been run against real data or live models.
 - No ranker pick on `dev` broke a stated constraint, but many picks could not be confirmed because the catalog lacks the field [run:2026-12-23-ranker-constraints-v1-8ba092-56d48c]. No phone records a headphone jack or a card slot.
 - Gold labels are model-drafted and not yet checked by a person.
 
+### 2026-12-23 — Cache no longer keeps prompt text by default
+
+- `LLM_CACHE_STORE_RAW` was declared but not read: the response cache kept up to 500 characters of every prompt in `llm_cache.prompt_raw`. It now keeps nothing unless the flag is `true`, which is what Plan 25 (section 10.4) asked for. Rows written earlier are not changed; `db:prune` removes them after 30 days.
+
 ### 2026-12-23 — Catalog review page
 
 - `/internal/catalog` lists candidates that are neither promoted nor skipped, with their recorded blockers and claims, and lets the signed-in operator promote or skip one. It is behind `INTERNAL_DASHBOARD_ENABLED` and operator sign-in.

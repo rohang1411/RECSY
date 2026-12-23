@@ -50,7 +50,7 @@ export function getLlm(): LlmProvider {
     }
   })();
 
-  _llm = new CachedLlmProvider(base, env.LLM_CACHE_ENABLED);
+  _llm = new CachedLlmProvider(base, env.LLM_CACHE_ENABLED, env.LLM_CACHE_STORE_RAW);
   return _llm;
 }
 

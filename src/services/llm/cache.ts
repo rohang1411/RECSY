@@ -81,6 +81,8 @@ export class CachedLlmProvider implements LlmProvider {
   constructor(
     private readonly inner: LlmProvider,
     private readonly enabled: boolean,
+    /** `LLM_CACHE_STORE_RAW`. Prompts can carry user text, so nothing of them is kept unless set. */
+    private readonly storeRaw = false,
   ) {
     this.name = `${inner.name}+cache`;
   }
@@ -241,8 +243,8 @@ export class CachedLlmProvider implements LlmProvider {
         return;
       }
 
-      // Truncate promptRaw to a bounded debug excerpt (max 500 chars)
-      const truncatedPrompt = promptRaw.slice(0, 500);
+      // At most a 500-character debug excerpt, and only when asked for.
+      const truncatedPrompt = this.storeRaw ? promptRaw.slice(0, 500) : '';
 
       await getDb()
         .insert(llmCache)
