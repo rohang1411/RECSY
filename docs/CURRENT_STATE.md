@@ -328,16 +328,16 @@ High-level steps (implemented):
 3. **Hybrid retrieval** — vector + FTS → RRF → MMR → source-coverage clamp
    (constants in `src/lib/constants.ts` align pre/post K and λ with the
    product defaults).
-4. **Answer generation.** Gemini Flash **blocking** `chat()` call with
-   `[c:<chunkUuid>]` inline tags. Post-processor validates every tag ⊆
-   retrieved chunk ids; one retry with a stricter system prompt if the model
-   hallucinates ids.
-5. **Response.** `application/x-ndjson`: `meta`, `delta` (chunked replay of
-   the validated answer), `done` (resolved citations + usage). Not
-   token-true streaming — first byte waits for validation.
-6. **Logging.** Best-effort insert into `chat_queries` (answer text,
-   structured citations JSON, `retrieved_chunk_ids`, latency, tokens,
-   model).
+4. **Evidence gate.** Weak retrieval ends in "not enough evidence" instead of a
+   guess (`crag-gate.ts`, `abstention-model.ts`).
+5. **Answer generation.** `runPhoneQnaStream` with `[c:<chunkId>]` inline tags.
+   A stream guard drops tags that do not point at retrieved passages. The
+   `ask_streaming` platform flag (default `off` in code) decides whether tokens
+   reach the browser as they arrive.
+6. **Response.** `application/x-ndjson`: `meta`, `delta`, `done` (resolved
+   citations, usage).
+7. **Logging.** Best-effort insert into `chat_queries`; ratings go to
+   `chat_feedback`.
 
 **Optional:** `RETRIEVAL_LLM_RERANK=true` adds a structured Flash rerank after
 MMR (see `src/services/retrieval/llm-rerank.ts`); failures fall back to MMR +
@@ -349,6 +349,10 @@ coverage with `debug.llmRerank.applied = false`.
 citation validation).
 
 ## 11. Recommender Pipeline
+
+Since Plan 35, recognised hardware features are checked against the spec with three outcomes (yes, no, unknown),
+and unconfirmed must-haves are shown to the user instead of being assumed. Budgets use stored exchange rates. The
+description below predates this; the code in `match.ts` and `hard-features.ts` is authoritative.
 
 Phase 5 **MVP (shipped 2026-04-21)** — [ADR 0007](./adr/0007-recommender-mvp.md),
 [`docs/recommender/README.md`](./recommender/README.md). The live path uses
@@ -559,8 +563,8 @@ inline. `NEXT_PUBLIC_COMMIT_SHA` is injected from `github.sha` where applicable.
 
 - **Vercel Hobby** — auto-deploys `main` to production, PR branches to
   preview URLs.
-- **Migrations** are applied via a GitHub Action on `main` push (Phase 1
-  deliverable) against Supabase production.
+- **Migrations** are applied to production only by running the `db-migrate.yml`
+  workflow by hand, so merged code must tolerate unapplied migrations.
 - **Rollback** — Vercel's instant rollback for code; schema changes are
   forward-only (we don't rollback migrations in prod; we write compensating
   migrations).
@@ -578,7 +582,9 @@ justifies it.
 
 ### Scheduled automation (GitHub Actions)
 
-Beyond `ci.yml`, production-adjacent cron jobs include:
+Beyond `ci.yml`, production-adjacent cron jobs include the database-scheduled jobs in
+[`drizzle/scheduler.sql`](../drizzle/scheduler.sql) (metering, billing reconcile, alerts, eval sampling; run it once
+by hand), `data-maintenance.yml` (exchange rates and source audit dry runs) and:
 
 - **`ingest-tiered.yml`** — daily 02:17 UTC: four parallel shards call `pnpm exec tsx scripts/ingest-auto.ts` with **`--tier all`** on `schedule` (manual dispatch may pass `--tier hot|warm|cold|all`). Tier priority (hot → warm → cold) remains inside `pickPhones`; the workflow no longer gates **cold** to Sundays only (that pattern starved cold-tier catalogs on weekdays).
 - **`ingest-resume.yml`** — daily **03:20 UTC** (1h after tiered ingest): four shards, `pnpm ingest:auto --resume-failed` to retry quota failures, incomplete `last_ingest_status`, and empty-corpus phones. Manual `workflow_dispatch` with optional `limit`.

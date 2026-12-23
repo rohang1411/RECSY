@@ -55,6 +55,19 @@ Conventions enforced in review:
 | `platform_flags`     | Dynamic system operational flags               | `key`, `enabled`, `payload`, `updated_at`                                                                                                                                                                                    |
 | `account_requests`   | GDPR/CCPA data export and deletion requests    | `user_id`, `kind` (`export` / `deletion`), `status` (`pending` / `processing` / `completed` / `failed`), `download_url`, `expires_at`                                                                                        |
 
+### Plan 35 additions (migrations 0021 to 0026)
+
+| Change                                                           | What it is for                                                                                     |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `chunks.content_hash`, `status`, `retired_at`                    | Chunk ids survive re-ingestion: unchanged text keeps its row, removed text is retired, not deleted |
+| `chunks.embedding_version`                                       | Which text recipe produced the embedding                                                           |
+| `aspects.scorer_model`, `prompt_hash` (also on `scorecard_runs`) | A scorecard is stale when the model or prompt changes                                              |
+| `job_runs`                                                       | One row per database-scheduled job run                                                             |
+| `chat_feedback`                                                  | A rating on an answer, with an optional reason and sentence                                        |
+| `eval_review_queue`                                              | Live cases picked for human review                                                                 |
+
+All new tables have row-level security enabled with no public policy.
+
 ### Enums
 
 `phone_status`, `source_type`, `source_status`, `aspect`, `recommendation_intent`,
