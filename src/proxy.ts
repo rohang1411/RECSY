@@ -111,6 +111,6 @@ export const config = {
   matcher: [
     // Matches all pages and metered/account APIs.
     // Explicitly excludes static assets, health, webhooks, and internal endpoints.
-    '/((?!_next/static|_next/image|favicon.ico|apple-icon|icon|opengraph-image|robots.txt|sitemap.xml|manifest.webmanifest|api/billing/webhook|api/health|api/internal|api/mcp).*)',
+    '/((?!_next/static|_next/image|favicon.ico|apple-icon|icon|opengraph-image|robots.txt|sitemap.xml|manifest.webmanifest|sw.js|offline.html|api/billing/webhook|api/health|api/internal|api/mcp).*)',
   ],
 };

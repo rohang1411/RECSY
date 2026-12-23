@@ -219,3 +219,7 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-23 — Phone share card
 
 - `/p/[slug]` has its own link preview image and title with the phone name.
+
+### 2026-12-23 — Offline page
+
+- `public/sw.js` shows `public/offline.html` when a page load fails. It caches nothing else and always asks the network first. To remove it, ship a `sw.js` that unregisters itself; deleting the file is not enough for every browser at once.
