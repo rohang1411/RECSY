@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type postgres from 'postgres';
+import type * as DbClient from '@/services/db/client';
 import { runSystemIntegrityAudit } from './integrity-audit';
 
 // No unit test may open a real Postgres connection (Plan 35 WP-03). The default client
 // factory models an unreachable database by throwing.
 const dbClient = vi.hoisted(() => ({ getPostgres: vi.fn() }));
 vi.mock('@/services/db/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/db/client')>()),
+  ...(await importOriginal<typeof DbClient>()),
   getPostgres: dbClient.getPostgres,
 }));
 

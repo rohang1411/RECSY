@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as envModule from '@/env';
+import type * as DbClient from '@/services/db/client';
 import { GET, POST } from './route';
 
 // Offline: the route falls back to the in-memory catalog when no database is available.
 vi.mock('@/services/db/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/db/client')>()),
+  ...(await importOriginal<typeof DbClient>()),
   getDb: vi.fn(() => {
     throw new Error('no database in unit tests');
   }),

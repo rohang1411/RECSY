@@ -210,3 +210,8 @@ are built; most have not yet been run against real data or live models.
 
 - Added ADR 0024 (LLM response cache) and ADR 0025 (API rate limiting); the numbers 0019 and 0020 suggested earlier are taken. Fixed the scorecard README schedule and staleness rule, the retrieval README status, a plan link and the ADR index links.
 - Closed without change: ADR 0001 already points to ADR 0003 (`yt-dlp` is still used for transcripts), and no plan has a "Lessons Learned" section to add commit links to.
+
+### 2026-12-23 — Code-quality items
+
+- ESLint now rejects non-ASCII text in HTTP header literals (not in the files where `no-restricted-syntax` is off). The six remaining lint warnings in tests are fixed.
+- Closed: session expiry is already done by `db:prune`. `getDb` was not renamed to `useDb`, because a `use` prefix marks a React hook to the linter.

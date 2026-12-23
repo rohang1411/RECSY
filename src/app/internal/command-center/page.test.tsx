@@ -23,7 +23,7 @@ vi.mock('@/services/internal/phone-ingestion-dashboard', () => ({
   loadCommandCenterIngestionSummary: loaders.ingestion,
 }));
 vi.mock('@/services/internal/integrity-audit', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/internal/integrity-audit')>()),
+  ...(await importOriginal<typeof IntegrityAudit>()),
   runSystemIntegrityAudit: vi.fn().mockResolvedValue({
     status: 'pass',
     checkedAt: '2026-01-01T00:00:00.000Z',
@@ -42,6 +42,7 @@ vi.mock('@/app/internal/pipeline/_components/llm-usage-monitor', () => ({
 }));
 
 import CommandCenterPage from './page';
+import type * as IntegrityAudit from '@/services/internal/integrity-audit';
 
 const ingestion = {
   totalActivePhones: 74,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppQueryDb } from '@/services/db/client';
+import type * as Platform from '@/services/metering/platform';
 import { getAskPhoneTarget } from './phone-target';
 
 // The cached lookup reads platform flags from Postgres; unit tests must not reach a
@@ -7,7 +8,7 @@ import { getAskPhoneTarget } from './phone-target';
 vi.mock('@/services/metering/platform', async (importOriginal) => {
   const { parsePerfFlags } = await import('@/services/perf/flags');
   return {
-    ...(await importOriginal<typeof import('@/services/metering/platform')>()),
+    ...(await importOriginal<typeof Platform>()),
     getPerfFlags: vi.fn().mockResolvedValue(parsePerfFlags(null)),
   };
 });
