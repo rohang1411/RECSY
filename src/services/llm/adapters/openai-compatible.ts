@@ -17,6 +17,14 @@ export interface OpenAiCompatibleConfig {
   readonly supportsJsonResponseFormat?: boolean;
 }
 
+/**
+ * gpt-oss models reason before they answer, and the reasoning counts against `max_tokens`. Our calls are short
+ * and ask for grounded text or JSON, so the lowest effort keeps the output budget for the answer.
+ */
+function reasoningParams(model: string): { reasoning_effort?: 'low' } {
+  return model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {};
+}
+
 export class OpenAiCompatibleAdapter implements ModelAdapter {
   readonly providerId: string;
   readonly baseUrl: string;
@@ -53,6 +61,7 @@ export class OpenAiCompatibleAdapter implements ModelAdapter {
       model,
       messages: this.toOpenAiMessages(input.messages),
       temperature: input.temperature ?? 0.2,
+      ...reasoningParams(model),
     };
     if (input.maxOutputTokens) {
       body.max_tokens = input.maxOutputTokens;
@@ -216,6 +225,7 @@ export class OpenAiCompatibleAdapter implements ModelAdapter {
       model,
       messages: this.toOpenAiMessages(input.messages),
       temperature: input.temperature ?? 0.3,
+      ...reasoningParams(model),
       stream: true,
     };
     if (input.maxOutputTokens) {

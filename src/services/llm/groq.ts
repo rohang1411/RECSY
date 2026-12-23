@@ -34,7 +34,7 @@ export class GroqProvider implements LlmProvider {
   constructor(opts: GroqProviderOptions = {}) {
     this.apiKey = opts.apiKey ?? env.GROQ_API_KEY ?? '';
     this.baseUrl = opts.baseUrl ?? 'https://api.groq.com/openai/v1';
-    this.defaultModel = opts.defaultModel ?? 'llama-3.3-70b-versatile';
+    this.defaultModel = opts.defaultModel ?? 'openai/gpt-oss-120b';
   }
 
   private getAuthHeader(): Record<string, string> {

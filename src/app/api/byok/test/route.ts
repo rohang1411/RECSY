@@ -24,7 +24,7 @@ const BASE_URL_MAP: Record<Exclude<ByokProviderId, 'gemini'>, string> = {
 
 const TEST_MODEL_MAP: Record<ByokProviderId, string> = {
   gemini: 'gemini-2.5-flash',
-  groq: 'llama-3.1-8b-instant',
+  groq: 'openai/gpt-oss-20b',
   nvidia: 'meta/llama-3.1-8b-instruct',
   cerebras: 'llama3.1-8b',
   openai: 'gpt-4o-mini',

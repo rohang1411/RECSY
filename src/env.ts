@@ -73,7 +73,7 @@ export const env = createEnv({
       .string()
       .default('true')
       .transform((v) => v.toLowerCase() !== 'false'),
-    LLM_FAST_MODEL: z.string().default('llama-3.1-8b-instant'),
+    LLM_FAST_MODEL: z.string().default('openai/gpt-oss-20b'),
     LLM_BALANCED_MODEL: z.string().default('gemini-3-flash-preview'),
     LLM_CHAT_MODEL: z.string().default('gemini-3-flash-preview'),
     LLM_REASONING_MODEL: z.string().default('gemini-2.5-pro'),
@@ -300,7 +300,7 @@ export const env = createEnv({
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
     LLM_ROUTER_ENABLED: process.env.LLM_ROUTER_ENABLED ?? 'true',
     LLM_ALLOW_PREVIEW_MODELS: process.env.LLM_ALLOW_PREVIEW_MODELS ?? 'true',
-    LLM_FAST_MODEL: process.env.LLM_FAST_MODEL ?? 'llama-3.1-8b-instant',
+    LLM_FAST_MODEL: process.env.LLM_FAST_MODEL ?? 'openai/gpt-oss-20b',
     LLM_BALANCED_MODEL: process.env.LLM_BALANCED_MODEL ?? 'gemini-3-flash-preview',
     LLM_CHAT_MODEL: process.env.LLM_CHAT_MODEL ?? 'gemini-3-flash-preview',
     LLM_REASONING_MODEL: process.env.LLM_REASONING_MODEL ?? 'gemini-2.5-pro',

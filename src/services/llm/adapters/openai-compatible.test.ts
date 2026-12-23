@@ -86,4 +86,20 @@ describe('OpenAiCompatibleAdapter', () => {
       ),
     ).rejects.toThrow(/Rate limit exceeded \(429\)/);
   });
+
+  it.each([
+    ['openai/gpt-oss-20b', 'low'],
+    ['qwen/qwen4-35b-a3b', undefined],
+  ])('sends the reasoning effort that %s needs', async (model, effort) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+        status: 200,
+      }),
+    );
+
+    await adapter.chat({ model, messages: [{ role: 'user', content: 'hi' }] }, model, 'gsk_test');
+
+    const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body)) as Record<string, unknown>;
+    expect(body.reasoning_effort).toBe(effort);
+  });
 });

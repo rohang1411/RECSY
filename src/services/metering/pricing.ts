@@ -11,7 +11,7 @@
  * produced it (Plan 35 WP-31). These are list prices for a paid plan: on the free tier the real bill is zero, and the
  * figure is only a comparison. The values were set in Plan 25 and were not re-checked against provider pages in WP-31.
  */
-export const PRICE_TABLE_VERSION = 'plan25-v1';
+export const PRICE_TABLE_VERSION = 'plan25-v2';
 
 export interface ModelPricing {
   readonly inPerMTok: number; // micro-USD per 1M input tokens
@@ -19,6 +19,14 @@ export interface ModelPricing {
 }
 
 export const MODEL_PRICING_MAP: Record<string, ModelPricing> = {
+  // Groq gpt-oss list prices, read from console.groq.com/docs/models on 2026-12-23.
+  'openai/gpt-oss-20b': { inPerMTok: 170_000, outPerMTok: 360_000 },
+  'openai/gpt-oss-120b': { inPerMTok: 330_000, outPerMTok: 710_000 },
+
+  // Qwen4 35B list price from the model's maker, as listed on appndo.com on 2026-12-23. NVIDIA NIM, which
+  // serves it here, publishes no per-token price.
+  'qwen/qwen4-35b-a3b': { inPerMTok: 60_000, outPerMTok: 360_000 },
+
   // Fast tier
   'llama-3.1-8b-instant': { inPerMTok: 50_000, outPerMTok: 80_000 },
   'llama3.1-8b': { inPerMTok: 100_000, outPerMTok: 100_000 },
