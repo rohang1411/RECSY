@@ -43,6 +43,12 @@ const INTERNAL_LINKS = [
     badge: 'Quality',
   },
   {
+    label: 'Catalog Review',
+    href: '/internal/catalog',
+    icon: RefreshCw,
+    badge: 'Candidates',
+  },
+  {
     label: 'Database Dashboard',
     href: '/internal/database',
     icon: Database,

@@ -79,48 +79,10 @@ imports, complete MobileAPI rows, official OEM enrichment, and
 Gemini-enabled Wikipedia/GSMArena enrichment can promote only when
 `PhoneSpecSchema` is complete.
 
-| Item                         | Acceptance criteria                                                                                                                                      | Difficulty |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| OEM extractor fixtures       | Add one official OEM sitemap/product-page extractor with fixture tests, then expand brand-by-brand                                                       | Hard       |
-| Local licensed media caching | Cache only license-approved assets to Supabase Storage, keep remote-only fallback for unknown rights, and prune orphaned media                           | Medium     |
-| Hot-launch workflow dispatch | Optionally dispatch `ingest-on-new-phone.yml` for newly promoted hot launches behind an env flag; current promotion already sets `next_ingest_at = NULL` | Medium     |
-| Catalog resume/checkpoints   | Scheduled/manual `catalog:refresh` and `catalog:sync-mobileapi` resume partial runs from checkpoints instead of starting over                            | Medium     |
-| Internal catalog review UI   | Show candidates, blockers, source claims, and promote/skip actions behind `INTERNAL_DASHBOARD_ENABLED`                                                   | Medium     |
-
-#### Missing unit tests
-
-The following modules have no unit test file. Each is a meaningful service with edge cases that should be caught before any refactor:
-
-| Module                                                | Acceptance criteria                                                                                 | Difficulty |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------- |
-| `src/services/ingest/writer.ts`                       | Test: happy-path insert, idempotent re-insert via `content_hash`, concurrent write safety (mock DB) | Medium     |
-| `src/services/ingest/embedder.ts`                     | Test: batching, concurrency cap, retry on transient failure, skip on existing hash                  | Medium     |
-| `src/services/ingest/scheduler/enqueue.ts`            | Test: hot/warm/cold tier selection, shard filtering, `--resume-failed` flag path                    | Medium     |
-| `src/services/ingest/scheduler/pick-resume-phones.ts` | Test: returns phones with `last_ingest_status = 'quota_error'` or incomplete run, respects limit    | Easy       |
-| `src/services/ingest/agents/alias-loader.ts`          | Test: alias resolution, fallback on empty alias table, schema guard path                            | Easy       |
-| `src/services/ingest/adapters/article.ts`             | Test: discover from URL list, `@mozilla/readability` chunking, null-safety for missing metadata     | Medium     |
-| `src/services/ingest/adapters/youtube.ts`             | Test: transcript fetch, fallback tiers, empty-transcript skip                                       | Hard       |
-| `src/services/retrieval/retriever.ts`                 | Test: RRF merge, MMR selection, source coverage clamp, empty-corpus short-circuit                   | Medium     |
-| `src/services/retrieval/factory.ts`                   | Test: correct retriever returned for each config combination                                        | Easy       |
-| `src/services/retrieval/fts.ts`                       | Test: query normalization, tsvector match, trigram fallback                                         | Medium     |
-| `src/services/retrieval/vector.ts`                    | Test: cosine similarity ordering, HNSW probe count effect                                           | Hard       |
-| `src/services/scorecard/agent.ts`                     | Test: extraction schema validation, aspect coverage, citation validation                            | Medium     |
-| `src/services/scorecard/scheduler.ts`                 | Test: staleness check gating, `--force` bypass, dry-run output                                      | Medium     |
-| `src/services/recommender/session.ts`                 | Test: session create, load, multi-turn history append, anonymous session expiry                     | Medium     |
-| `src/services/internal/pipeline-snapshot.ts`          | Test: fixture-driven shape check, null-safe DB aggregations                                         | Easy       |
-| `src/services/internal/phone-evidence.ts`             | Test: evidence grouping, source coverage by adapter type                                            | Easy       |
-
-#### Route-level and component tests
-
-These require additional test infrastructure (RTL + jsdom Vitest config for components; route-level mocking for API tests):
-
-| Target                           | Notes                                                    |
-| -------------------------------- | -------------------------------------------------------- |
-| `src/app/api/ask/route.ts`       | Needs fetch mocking or a lightweight integration harness |
-| `src/app/api/recommend/route.ts` | Needs session mocking + LLM mock                         |
-| `src/components/AppHeader.tsx`   | RTL + jsdom: navigation links, theme toggle              |
-| `src/components/PhoneImage.tsx`  | RTL: `referrerPolicy`, fallback rendering, lazy loading  |
-| `src/components/Scorecard.tsx`   | RTL: aspect bar rendering, empty-state                   |
+| Item                                                                | Acceptance criteria                                                                                                                                      | Difficulty |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Local licensed media caching (needs a licence decision and storage) | Cache only license-approved assets to Supabase Storage, keep remote-only fallback for unknown rights, and prune orphaned media                           | Medium     |
+| Hot-launch workflow dispatch (optional; needs a new token)          | Optionally dispatch `ingest-on-new-phone.yml` for newly promoted hot launches behind an env flag; current promotion already sets `next_ingest_at = NULL` | Medium     |
 
 ### P2 — Documentation cleanup
 
