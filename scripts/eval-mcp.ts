@@ -5,8 +5,9 @@
  * Contents: for each of the thirty tasks, a model reads the server's own tool list and picks a tool and its
  * arguments; the choice is scored against the task.
  *
- * Notes: one model call per task, so thirty per run. The tool list comes from the server code, so no running
- * server or database is needed.
+ * Notes: one model call per task, so thirty per run, paced by `--rpm` (default 4, under the Gemini free-tier
+ * limit of 5 per minute per model). The tool list comes from the server code, so no running server or database
+ * is needed.
  *
  * Used by: `pnpm eval:mcp`.
  */
@@ -15,6 +16,7 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { env } from '@/env';
+import { RequestPacer } from '@/services/eval/gold/judge';
 import { MCP_TASKS, scoreMcpChoice, summariseMcpResults } from '@/services/eval/mcp/tasks';
 import { getLlm } from '@/services/llm';
 import { logger } from '@/services/logger';
@@ -46,8 +48,16 @@ async function listTools() {
 async function main() {
   const tools = await listTools();
   const llm = getLlm();
+  const rpm = Number(process.argv.find((a) => a.startsWith('--rpm='))?.slice(6) ?? 4);
+  const pacer = new RequestPacer(
+    rpm,
+    Number.MAX_SAFE_INTEGER,
+    Date.now,
+    (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  );
   const results = [];
   for (const task of MCP_TASKS) {
+    await pacer.wait(0);
     const out = await llm.structured({
       model: env.LLM_CHAT_MODEL,
       messages: [

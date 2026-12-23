@@ -171,4 +171,28 @@ describe('CascadeExecutor - Streaming Failover Semantics (Plan 26 WP-10)', () =>
     // CRITICAL: Gemini fallback must NOT have been called (no duplicate text stream)
     expect(geminiStreamSpy).not.toHaveBeenCalled();
   });
+
+  it('moves to the next key when the provider rate limits the first', async () => {
+    vi.spyOn(keyPool, 'getKeysForProvider').mockReturnValue([
+      mockGroqKeys[0]!,
+      { ...mockGroqKeys[0]!, id: 'groq-2', apiKey: 'gsk_second', keyIndex: 1 },
+    ]);
+    vi.spyOn(quotaGovernor, 'acquire').mockResolvedValue(true);
+    const used: string[] = [];
+    vi.spyOn(getAdapter(executor, 'groq'), 'chatStream').mockImplementation(
+      async function* (_input, _model, apiKey) {
+        used.push(apiKey);
+        if (used.length === 1) throw new LlmError('limited', { status: 429 });
+        yield { type: 'text-delta', textDelta: 'answer' };
+      },
+    );
+
+    for await (const delta of executor.executeStream({ model: 'default', messages: [] }, [
+      { providerId: 'groq', model: 'm', maxTokens: 4096, contextWindow: 8192 },
+    ])) {
+      expect(delta.type).toBe('text-delta');
+    }
+
+    expect(used).toEqual(['gsk_12345678', 'gsk_second']);
+  });
 });

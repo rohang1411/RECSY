@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { AppError, LlmError, LlmSchemaViolation } from '@/lib/errors';
 import { sanitizeAndParseJson } from '../gateway/json-sanitizer';
 import type {
@@ -15,6 +17,19 @@ export interface OpenAiCompatibleConfig {
   readonly baseUrl: string;
   readonly defaultHeaders?: Record<string, string>;
   readonly supportsJsonResponseFormat?: boolean;
+}
+
+/**
+ * The schema itself, for providers that have no native structured output: without it a model has to guess the
+ * field names from the schema's name. Empty when Zod cannot express the schema.
+ */
+function jsonSchemaLine(schema: unknown): string {
+  try {
+    const json = z.toJSONSchema(schema as z.ZodType, { io: 'input', unrepresentable: 'any' });
+    return `JSON Schema: ${JSON.stringify(json)}`;
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -153,6 +168,7 @@ export class OpenAiCompatibleAdapter implements ModelAdapter {
         'You are a strict structured-data generation engine.',
         `You MUST return ONLY a valid JSON object matching the requested schema: ${input.schemaName}.`,
         input.schemaDescription ? `Schema details: ${input.schemaDescription}` : '',
+        jsonSchemaLine(input.schema),
         'CRITICAL: Output ONLY the raw JSON string. Do NOT wrap in markdown fences (no ```json). Do NOT add preambles, explanations, or trailing commentary.',
       ]
         .filter(Boolean)
@@ -202,6 +218,8 @@ export class OpenAiCompatibleAdapter implements ModelAdapter {
           attempts: attempt,
         };
       } catch (err) {
+        // A failed request is not an invalid reply: keep its status so the router can rotate keys on a 429.
+        if (err instanceof AppError) throw err;
         lastError = err;
         if (attempt === 2) {
           throw new LlmSchemaViolation(

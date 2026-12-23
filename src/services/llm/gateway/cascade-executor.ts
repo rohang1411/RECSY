@@ -20,6 +20,14 @@ import { GeminiProvider } from '../gemini';
 
 const log = logger.child({ component: 'llm-cascade-executor' });
 
+/**
+ * An `LlmError` answers HTTP callers with 502 whatever the provider said; the provider's own status is in its
+ * context.
+ */
+function isRateLimit(err: unknown): boolean {
+  return err instanceof LlmError && (err.status === 429 || err.context.status === 429);
+}
+
 export class CascadeExecutor {
   private readonly openAiAdapters = new Map<string, OpenAiCompatibleAdapter>();
 
@@ -204,7 +212,7 @@ export class CascadeExecutor {
           return res;
         } catch (err) {
           lastError = err;
-          if (err instanceof LlmError && err.status === 429) {
+          if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted('gemini', selectedKeyIndex);
           }
           breaker.recordFailure();
@@ -248,7 +256,7 @@ export class CascadeExecutor {
           return res;
         } catch (err) {
           lastError = err;
-          if (err instanceof LlmError && err.status === 429) {
+          if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted(candidate.providerId, keyEntry.keyIndex);
             log.warn(
               { candidate: candidate.model, key: keyEntry.id },
@@ -335,7 +343,7 @@ export class CascadeExecutor {
           return res;
         } catch (err) {
           lastError = err;
-          if (err instanceof LlmError && err.status === 429) {
+          if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted('gemini', selectedKeyIndex);
           }
           breaker.recordFailure();
@@ -396,7 +404,7 @@ export class CascadeExecutor {
           return res;
         } catch (err) {
           lastError = err;
-          if (err instanceof LlmError && err.status === 429) {
+          if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted(candidate.providerId, keyEntry.keyIndex);
             log.warn(
               { candidate: candidate.model, key: keyEntry.id },
@@ -487,7 +495,7 @@ export class CascadeExecutor {
           return;
         } catch (err) {
           lastError = err;
-          if (err instanceof LlmError && err.status === 429) {
+          if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted('gemini', selectedKeyIndex);
           }
           breaker.recordFailure();
@@ -546,7 +554,7 @@ export class CascadeExecutor {
               throw err;
             }
 
-            if (err instanceof LlmError && err.status === 429) {
+            if (isRateLimit(err)) {
               this.quotaGovernor.markKeyDepleted(candidate.providerId, keyEntry.keyIndex);
               log.warn(
                 { candidate: candidate.model, key: keyEntry.id },
