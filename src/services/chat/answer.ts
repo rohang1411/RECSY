@@ -42,6 +42,7 @@ import { expandShortIds } from './short-citation-ids';
 import type { ResolvedCitation } from './citations';
 import { evaluateRetrievalConfidence } from './crag-gate';
 import { checkAnswerConsistency } from './consistency-check';
+import type { SourceDisagreement } from './source-disagreements';
 
 export interface PhoneQnaInput {
   readonly phoneId: string;
@@ -102,6 +103,8 @@ export interface PhoneQnaResult {
    * from the consistency check and, when enabled, the support check. The UI marks them. Plan 35 WP-23.
    */
   readonly unverifiedSentences?: readonly string[];
+  /** Figures in the answer on which the retrieved sources differ (streaming path). Plan 35 WP-27. */
+  readonly sourceDisagreements?: readonly SourceDisagreement[];
 }
 
 export function sanitizeExcerpt(text: string): string {
