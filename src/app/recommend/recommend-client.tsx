@@ -21,6 +21,7 @@ import { buildAssistantLines, type RecommendTurnLike } from '@/lib/recommend-lin
 import { clearDraft, getDraft, setDraft } from '@/lib/recommend-sessions/drafts';
 import { useSendTurn } from '@/lib/recommend-sessions/use-send-turn';
 import { useSession } from '@/lib/recommend-sessions/use-session';
+import { PickFeedback } from '@/components/feedback/PickFeedback';
 import type { SessionDetail, SessionDetailTurn } from '@/lib/recommend-sessions/api';
 import type { RegionConfig } from '@/lib/regions';
 import type { QuotaSnapshotLite } from '@/services/metering/types';
@@ -319,6 +320,10 @@ function RecommendClientLoaded({
 
   // Display picks from the selected answer turn
   const displayPicks = (selectedAnswerTurn?.picks as ApiPick[]) ?? null;
+  const feedbackTarget =
+    currentSessionId && selectedAnswerTurn
+      ? { sessionId: currentSessionId, turnIndex: selectedAnswerTurn.turnIndex }
+      : null;
   const meta = selectedAnswerTurn?.resultMeta;
   const displayRelaxed = meta?.relaxed ?? [];
   const displayRefined = meta?.refined ?? false;
@@ -556,6 +561,7 @@ function RecommendClientLoaded({
                     activeRegion={activeRegion}
                     turnCreatedAt={selectedAnswerTurn?.createdAt}
                     onInspectTrace={setActiveTracePick}
+                    feedback={feedbackTarget}
                   />
                   <RecommendationCard
                     pick={displayPicks[1]!}
@@ -565,6 +571,7 @@ function RecommendClientLoaded({
                     activeRegion={activeRegion}
                     turnCreatedAt={selectedAnswerTurn?.createdAt}
                     onInspectTrace={setActiveTracePick}
+                    feedback={feedbackTarget}
                   />
                 </div>
                 {displayPicks.length > 2 ? (
@@ -577,6 +584,7 @@ function RecommendClientLoaded({
                         activeRegion={activeRegion}
                         turnCreatedAt={selectedAnswerTurn?.createdAt}
                         onInspectTrace={setActiveTracePick}
+                        feedback={feedbackTarget}
                       />
                     ))}
                   </div>
@@ -593,6 +601,7 @@ function RecommendClientLoaded({
                     activeRegion={activeRegion}
                     turnCreatedAt={selectedAnswerTurn?.createdAt}
                     onInspectTrace={setActiveTracePick}
+                    feedback={feedbackTarget}
                   />
                 ) : null}
                 <div className="bg-outline-variant grid gap-px lg:col-span-4">
@@ -604,6 +613,7 @@ function RecommendClientLoaded({
                       activeRegion={activeRegion}
                       turnCreatedAt={selectedAnswerTurn?.createdAt}
                       onInspectTrace={setActiveTracePick}
+                      feedback={feedbackTarget}
                     />
                   ))}
                 </div>
@@ -660,6 +670,7 @@ function RecommendationCard({
   activeRegion,
   turnCreatedAt,
   onInspectTrace,
+  feedback,
 }: {
   readonly pick: ApiPick;
   readonly index: number;
@@ -668,6 +679,8 @@ function RecommendationCard({
   readonly activeRegion: RegionConfig;
   readonly turnCreatedAt?: string | number | null;
   readonly onInspectTrace?: (pick: ApiPick) => void;
+  /** Where a rating of this pick belongs. Absent when the turn is not stored. */
+  readonly feedback?: { readonly sessionId: string; readonly turnIndex: number } | null;
 }) {
   const price = formatPickPrice(pick, activeRegion, turnCreatedAt);
   return (
@@ -772,6 +785,14 @@ function RecommendationCard({
               </button>
             ) : null}
           </div>
+          {feedback ? (
+            <PickFeedback
+              key={`${feedback.sessionId}:${feedback.turnIndex}:${pick.phoneId}`}
+              sessionId={feedback.sessionId}
+              turnIndex={feedback.turnIndex}
+              phoneId={pick.phoneId}
+            />
+          ) : null}
         </div>
       </div>
     </div>
