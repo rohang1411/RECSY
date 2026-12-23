@@ -204,16 +204,20 @@ async function cmdCollect() {
   const phoneId = async (slug: string) => {
     if (!phoneIds.has(slug)) {
       const [p] = await sql<{ id: string }[]>`select id from phones where slug = ${slug}`;
-      if (!p) throw new Error(`Phone "${slug}" not in the database`);
-      phoneIds.set(slug, p.id);
+      if (p) phoneIds.set(slug, p.id);
     }
-    return phoneIds.get(slug)!;
+    return phoneIds.get(slug);
   };
 
   let n = 0;
   for (const u of units) {
     if (done.has(u.unitId)) continue;
     const pid = await phoneId(u.slug);
+    // Some gold questions are about a phone the catalog does not have; there is nothing to search.
+    if (!pid) {
+      out(`  skipped ${u.unitId}: phone not in the database`);
+      continue;
+    }
     const e = await llm.embed(
       [u.q.text],
       env.LLM_EMBEDDING_MODEL,
