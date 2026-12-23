@@ -38,6 +38,7 @@ import type { HybridRetriever } from '@/services/retrieval/retriever';
 import type { RetrievalOptions, RetrievalResult } from '@/services/retrieval/types';
 
 import { resolveCitations, validateCitationTags } from './citations';
+import { expandShortIds } from './short-citation-ids';
 import type { ResolvedCitation } from './citations';
 import { evaluateRetrievalConfidence } from './crag-gate';
 import { checkAnswerConsistency } from './consistency-check';
@@ -124,13 +125,17 @@ Rules:
 - Place tags immediately after the sentence or clause they support.
 - Do not invent chunk ids or facts.`;
 
+/** The id the model sees: the chunk ID, or with `CHAT_SHORT_CITATION_IDS` its position (Plan 35 WP-40). */
+const promptId = (chunkId: string, index: number) =>
+  env.CHAT_SHORT_CITATION_IDS ? String(index + 1) : chunkId;
+
 function buildSourcesBlock(retrieval: RetrievalResult): string {
   return retrieval.chunks
     .map((c, i) => {
       const excerpt = sanitizeExcerpt(c.text);
       const safeTitle = c.source.title.replace(/"/g, "'");
       return [
-        `<source_data index="${i + 1}" id="${c.chunkId}" source="${safeTitle} (${c.source.type})">`,
+        `<source_data index="${i + 1}" id="${promptId(c.chunkId, i)}" source="${safeTitle} (${c.source.type})">`,
         excerpt,
         `</source_data>`,
       ].join('\n');
@@ -144,20 +149,23 @@ export function buildMessages(
   retryInvalidAnswer: string | undefined,
 ): ChatMessage[] {
   const sources = buildSourcesBlock(retrieval);
+  const preamble = env.CHAT_SHORT_CITATION_IDS
+    ? SYSTEM_PREAMBLE.replace('[c:CHUNK_UUID] where CHUNK_UUID', '[c:ID] where ID')
+    : SYSTEM_PREAMBLE;
   const userMain = `SOURCE EXCERPTS:\n${sources}\n\nQUESTION:\n${query}`;
 
   if (!retryInvalidAnswer) {
     return [
-      { role: 'system', content: SYSTEM_PREAMBLE },
+      { role: 'system', content: preamble },
       { role: 'user', content: userMain },
     ];
   }
 
-  const allowed = [...new Set(retrieval.chunks.map((c) => c.chunkId))].join(', ');
+  const allowed = [...new Set(retrieval.chunks.map((c, i) => promptId(c.chunkId, i)))].join(', ');
   return [
     {
       role: 'system',
-      content: `${SYSTEM_PREAMBLE}\n\nCRITICAL: Your previous answer used invalid citation ids. Rewrite the full answer using ONLY these ids in [c:...] tags: ${allowed}`,
+      content: `${preamble}\n\nCRITICAL: Your previous answer used invalid citation ids. Rewrite the full answer using ONLY these ids in [c:...] tags: ${allowed}`,
     },
     {
       role: 'user',
@@ -371,12 +379,20 @@ export async function runPhoneQna(input: PhoneQnaInput): Promise<PhoneQnaResult>
     : await runFirstGeneration();
 
   generationCalls.push(answer);
-  let { text, usage, model } = answer;
+  let { usage, model } = answer;
+  const expand = (raw: string) =>
+    env.CHAT_SHORT_CITATION_IDS
+      ? expandShortIds(
+          raw,
+          retrieval.chunks.map((c) => c.chunkId),
+        )
+      : raw;
+  let text = expand(answer.text);
 
   let validated = validateCitationTags(text, allowed);
   if (!validated.ok) {
     log.warn({ invalid: validated.invalid }, 'citation validation failed; retrying');
-    messages = buildMessages(query, retrieval, text);
+    messages = buildMessages(query, retrieval, answer.text);
     const runRetryGeneration = () =>
       chatAnswer(
         llm,
@@ -389,7 +405,8 @@ export async function runPhoneQna(input: PhoneQnaInput): Promise<PhoneQnaResult>
       );
     answer = timer ? await timer.time('generate', runRetryGeneration) : await runRetryGeneration();
     generationCalls.push(answer);
-    ({ text, usage, model } = answer);
+    ({ usage, model } = answer);
+    text = expand(answer.text);
     validated = validateCitationTags(text, allowed);
   }
 

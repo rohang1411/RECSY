@@ -326,7 +326,9 @@ export class HybridRetriever {
       queryEmbeddingCache = new Map();
       providerEmbeddingCaches.set(llm, queryEmbeddingCache);
     }
-    const key = `${embeddingModel ?? 'default'}\0RETRIEVAL_QUERY\0${query}`;
+    // Keyed on the normalised text, so the same question typed with other spacing is not embedded twice.
+    const normalised = query.normalize('NFKC').replace(/\s+/g, ' ').trim();
+    const key = `${embeddingModel ?? 'default'}\0RETRIEVAL_QUERY\0${normalised}`;
     let cached = queryEmbeddingCache.get(key);
 
     if (cached) {

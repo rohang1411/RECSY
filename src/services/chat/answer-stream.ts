@@ -25,6 +25,7 @@ import {
   type PhoneQnaResult,
 } from './answer';
 import { CitationStreamGuard } from './citation-stream-guard';
+import { createShortIdExpander } from './short-citation-ids';
 import { buildCitationUrl, resolveCitations, type ResolvedCitation } from './citations';
 import { evaluateRetrievalConfidence } from './crag-gate';
 import { checkAnswerConsistency } from './consistency-check';
@@ -186,6 +187,10 @@ export async function* runPhoneQnaStream(
   const allowed = new Set(retrieval.chunks.map((c) => c.chunkId.toLowerCase()));
   const chunksById = new Map(retrieval.chunks.map((c) => [c.chunkId.toLowerCase(), c]));
   const guard = new CitationStreamGuard(allowed);
+  // With short citation IDs on, the model's numbers become chunk IDs before the guard sees them.
+  const expander = env.CHAT_SHORT_CITATION_IDS
+    ? createShortIdExpander(retrieval.chunks.map((c) => c.chunkId))
+    : null;
 
   const messages = buildMessages(query, retrieval, undefined);
   const chatInput: ChatInput = {
@@ -212,7 +217,9 @@ export async function* runPhoneQnaStream(
     const cached = await llm.lookupChat(chatInput);
     if (cached) {
       log.debug({ phoneId, model: cached.model }, 'chat stream cache hit');
-      const { newlyCited } = guard.push(cached.text);
+      const { newlyCited } = guard.push(
+        expander ? expander.push(cached.text) + expander.flush() : cached.text,
+      );
       for (const id of newlyCited) {
         const cit = resolveSingleCitation(id, chunksById);
         if (cit) yield { type: 'citation', citation: cit };
@@ -316,7 +323,9 @@ export async function* runPhoneQnaStream(
           triggerDeadline('Idle deadline between deltas exceeded');
         }, ASK_STREAM_DEADLINES.idleBetweenDeltasMs);
 
-        const { text, newlyCited } = guard.push(delta.textDelta);
+        const { text, newlyCited } = guard.push(
+          expander ? expander.push(delta.textDelta) : delta.textDelta,
+        );
         for (const id of newlyCited) {
           const cit = resolveSingleCitation(id, chunksById);
           if (cit) yield { type: 'citation', citation: cit };
@@ -333,6 +342,14 @@ export async function* runPhoneQnaStream(
     if (signal?.aborted) return;
     if (deadlineReason) throw new LlmTimeoutError(deadlineReason);
 
+    if (expander) {
+      const held = guard.push(expander.flush());
+      for (const id of held.newlyCited) {
+        const cit = resolveSingleCitation(id, chunksById);
+        if (cit) yield { type: 'citation', citation: cit };
+      }
+      if (held.text.length > 0) yield { type: 'delta', text: held.text };
+    }
     const { text: flushText, newlyCited: flushCited } = guard.flush();
     for (const id of flushCited) {
       const cit = resolveSingleCitation(id, chunksById);
