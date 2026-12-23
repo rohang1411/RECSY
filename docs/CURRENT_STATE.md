@@ -1,5 +1,7 @@
 # RECSY v2 — Current State
 
+> **Snapshot for knowledge transfer:** [`RECSY_V3_PROJECT_CONTEXT.md`](./RECSY_V3_PROJECT_CONTEXT.md) (2026-12-12) lists what v2 got wrong, what Plan 35 fixed, and which results are measured versus not measured. This file stays the maintained source of current facts.
+
 > **What this is.** The short, current description of RECSY v2: what it is, how it is built, and the rules for changing it.
 > It replaces the old single-file `docs/RECSY_V2_PROJECT_CONTEXT.md` (about 600 KB), which was split in WP-51.
 > Everything that was in that file still exists, moved word for word into the area docs and logs linked below.
