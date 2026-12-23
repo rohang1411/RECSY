@@ -75,10 +75,10 @@ export function mmrRerank<T extends RetrievedChunk>(
   const selected: T[] = [];
   const selectedEmbeddings: Array<readonly number[] | undefined> = [];
 
-  // Use the input relevance (already sorted; higher is better). We
-  // convert to a positive score clamp so negative cosine (rare) doesn't
-  // dominate the penalty term.
-  const relevance = candidates.map((c) => c.score);
+  // Scale relevance to 0..1 over the candidate set so it is comparable with cosine similarity. The
+  // retriever passes reciprocal-rank-fusion scores, which are a few hundredths; unscaled, the similarity
+  // penalty decided the order almost alone.
+  const relevance = scaleToUnit(candidates.map((c) => c.score));
 
   while (selected.length < limit && remaining.length > 0) {
     let bestIdx = -1;
@@ -115,6 +115,13 @@ export function mmrRerank<T extends RetrievedChunk>(
   }
 
   return selected;
+}
+
+/** Min-max scaling to 0..1. Equal scores all become 1, so only diversity separates them. */
+function scaleToUnit(scores: readonly number[]): number[] {
+  const min = Math.min(...scores);
+  const span = Math.max(...scores) - min;
+  return scores.map((s) => (span === 0 ? 1 : (s - min) / span));
 }
 
 /**
