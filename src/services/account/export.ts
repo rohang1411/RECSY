@@ -51,6 +51,8 @@ export interface UserExportData {
     phoneId: string;
     query: string;
     createdAt: string;
+    /** The user's rating of the answer, when they gave one. */
+    feedback?: { rating: string; reason: string | null; sentence: string | null };
   }>;
   creditLedger: Array<{
     id: string;
@@ -174,15 +176,20 @@ export async function exportUserData(db: AppQueryDb, userId: string): Promise<Us
     phone_id: string;
     query: string;
     created_at: Date | string;
+    rating: string | null;
+    reason: string | null;
+    sentence: string | null;
   };
   const chatRows = await db.execute<ChatRow>(sql`
-    SELECT id, phone_id, query, created_at
-      FROM chat_queries
-     WHERE user_id = ${userId}::uuid
-     ORDER BY created_at ASC;
+    SELECT q.id, q.phone_id, q.query, q.created_at, f.rating, f.reason, f.sentence
+      FROM chat_queries q
+      LEFT JOIN chat_feedback f ON f.query_id = q.id
+     WHERE q.user_id = ${userId}::uuid
+     ORDER BY q.created_at ASC;
   `);
 
   const chatQueries = chatRows.map((c) => ({
+    ...(c.rating ? { feedback: { rating: c.rating, reason: c.reason, sentence: c.sentence } } : {}),
     id: c.id,
     phoneId: c.phone_id,
     query: c.query,

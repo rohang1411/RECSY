@@ -711,6 +711,22 @@ export const chatQueries = pgTable(
   ],
 );
 
+/** Feedback on one Q&A answer (Plan 35 WP-43). */
+export const chatFeedback = pgTable(
+  'chat_feedback',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    queryId: uuid('query_id')
+      .notNull()
+      .references(() => chatQueries.id, { onDelete: 'cascade' }),
+    rating: text('rating').notNull(),
+    reason: text('reason'),
+    sentence: text('sentence'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('chat_feedback_query_uniq').on(t.queryId)],
+);
+
 // ---------------------------------------------------------------------------
 // LLM response cache — critical for zero-budget operation.
 // ---------------------------------------------------------------------------

@@ -464,9 +464,9 @@ export async function persistChatQuery(input: {
   readonly entailmentScore?: number | null;
   readonly unsupportedClaimCount?: number | null;
   readonly citationCount?: number | null;
-}): Promise<void> {
+}): Promise<string | undefined> {
   const db = getDb();
-  await db.insert(chatQueries).values({
+  const insert = db.insert(chatQueries).values({
     phoneId: input.phoneId,
     query: input.query,
     answer: input.answer,
@@ -489,4 +489,6 @@ export async function persistChatQuery(input: {
     unsupportedClaimCount: input.unsupportedClaimCount ?? 0,
     citationCount: input.citationCount ?? (input.citations ? input.citations.length : 0),
   });
+  const [row] = await insert.returning({ id: chatQueries.id });
+  return row?.id;
 }

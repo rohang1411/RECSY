@@ -175,7 +175,7 @@ export class AskQuestionUseCase {
               finalResult.abstentionReason ??
               (isAbstention ? 'insufficient_evidence_or_crag_abstention' : null);
 
-            await timer.time('persist', () =>
+            const queryId = await timer.time('persist', () =>
               persistChatQuery({
                 phoneId: phone.id,
                 query,
@@ -226,6 +226,7 @@ export class AskQuestionUseCase {
 
             write({
               type: 'done',
+              queryId,
               citations: finalResult.citations,
               usage: finalResult.usage,
               generationAccounting: finalResult.generationAccounting,
@@ -326,7 +327,7 @@ export class AskQuestionUseCase {
               result.abstentionReason ??
               (isAbstention ? 'insufficient_evidence_or_crag_abstention' : null);
 
-            await timer.time('persist', () =>
+            const queryId = await timer.time('persist', () =>
               persistChatQuery({
                 phoneId: phone.id,
                 query,
@@ -394,6 +395,7 @@ export class AskQuestionUseCase {
 
             write({
               type: 'done',
+              queryId,
               citations: result.citations,
               usage: result.usage,
               generationAccounting: result.generationAccounting,
