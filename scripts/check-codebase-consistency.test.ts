@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'check-codebase-consistency.ts');
-const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
+// The `.bin` shim is not executable on Windows, so run the CLI with Node itself.
+const TSX = path.join(REPO_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const REPORT = path.join('.system', 'diagnostics', 'code_hygiene_status.json');
 
 /**
@@ -21,7 +22,7 @@ function snapshot(): string | null {
 describe('check-codebase-consistency side effects (Plan 35 WP-03)', () => {
   it('does not write a report unless --write is passed', () => {
     const before = snapshot();
-    const out = execFileSync(TSX, [SCRIPT], { cwd: REPO_ROOT, encoding: 'utf8' });
+    const out = execFileSync(process.execPath, [TSX, SCRIPT], { cwd: REPO_ROOT, encoding: 'utf8' });
     expect(out).toContain('No report written');
     expect(snapshot()).toBe(before);
   });
