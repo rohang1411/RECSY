@@ -186,3 +186,7 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-23 — Price-drop and new-review alerts
 
 - A signed-in user can follow a phone from its page and gets an email when its recorded (not estimated) price in their region falls, or when new sources arrive. Sent by `pnpm alerts:send`, run daily by the account maintenance workflow. Off until an email provider is configured and migration 0027 is applied; the button is hidden until then. Followed phones are in the account export and removed with the account.
+
+### 2026-12-23 — Nuggets and pairwise preferences in the gold set
+
+- Added commands to draft answer facts from labelled passages and measure how many an answer states, and to have a person choose between two feasible phones and compare that with the ranker. See [eval README](../../eval/README.md#nuggets-and-pairwise-preferences-plan-35-wp-10-wp-13). No recall or agreement figure has been measured yet.

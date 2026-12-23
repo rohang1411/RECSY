@@ -45,6 +45,7 @@ import {
 import {
   RequestPacer,
   appendJsonLine,
+  JudgeRateLimitError,
   labelBatches,
   promptHash,
   readLedger,
@@ -53,6 +54,7 @@ import {
   type Batch,
 } from '@/services/eval/gold/judge';
 import { JUDGES, judgeClient, type JudgeName } from './lib/judges';
+import { buildNuggetPrompt, parseNuggets, type NuggetRecord } from '@/services/eval/gold/nuggets';
 import { checkLeakage, scanRepoTexts } from '@/services/eval/gold/leakage';
 import {
   buildPool,
@@ -157,6 +159,70 @@ function checkAll(queries: GoldQuery[]) {
   ];
   const leaks = checkLeakage({ queries, repoTexts: scanRepoTexts(repoRoot) });
   return { problems, leaks };
+}
+
+/**
+ * Draft the facts each answerable dev question's answer should contain, from the passages labelled relevant.
+ * One call per question and phone, resumable, reserved from the `nightly` call budget.
+ */
+async function cmdNuggets() {
+  const name = (opt('judge') ?? 'nim') as JudgeName;
+  if (!(name in JUDGES)) throw new Error('Pass --judge=groq or --judge=nim');
+  const queries = new Map(
+    readQueries()
+      .filter((q) => q.task === 'qa' && q.split === 'dev' && q.answerability === 'answerable')
+      .map((q) => [q.id, q]),
+  );
+  const { items } = judged(true);
+  const pool = new Map(readPool().map((e) => [`${e.queryId}|${e.key}`, e]));
+  const relevant = new Map<string, { grade: number; text: string }[]>();
+  for (const item of items) {
+    const entry = pool.get(item.key);
+    if (!entry || !queries.has(entry.queryId)) continue;
+    const grade = Math.max(...Object.values(item.llm));
+    if (grade < 2) continue;
+    const unit = `${entry.queryId}|${entry.phoneSlug}`;
+    relevant.set(unit, [...(relevant.get(unit) ?? []), { grade, text: entry.text }]);
+  }
+  const done = new Set(
+    readJsonl<NuggetRecord>(file('nuggets.jsonl')).map((n) => `${n.queryId}|${n.phoneSlug}`),
+  );
+  const todo = [...relevant].filter(([unit]) => !done.has(unit)).slice(0, num('limit', Infinity));
+  out(`${done.size} questions already have facts; ${todo.length} to draft with ${name}`);
+  const budget = new CallBudget(ledgerPath(store()));
+  const judge = judgeClient(name);
+  const pacer = new RequestPacer(JUDGES[name].rpm, JUDGES[name].tpm, Date.now, sleep);
+  let written = 0;
+  let streak = 0;
+  for (const [unit, passages] of todo) {
+    const [queryId, phoneSlug] = unit.split('|') as [string, string];
+    const best = passages.sort((a, b) => b.grade - a.grade).slice(0, 6);
+    const prompt = buildNuggetPrompt(
+      queries.get(queryId)!.text,
+      best.map((p) => p.text.slice(0, 1200)),
+    );
+    await pacer.wait(Math.ceil((prompt.system.length + prompt.user.length) / 4));
+    budget.reserve('nightly');
+    let nuggets: string[] | null = null;
+    try {
+      nuggets = parseNuggets(await judge.complete(prompt));
+    } catch (e) {
+      out(`  ${unit}: ${(e as Error).message}`);
+      if (e instanceof JudgeRateLimitError && e.daily) break;
+    }
+    streak = nuggets ? 0 : streak + 1;
+    if (streak >= 5) {
+      out('Stopped after 5 failures in a row. Run the same command again later.');
+      break;
+    }
+    if (!nuggets) continue;
+    const record: NuggetRecord = { queryId, phoneSlug, judge: name, model: judge.model, nuggets };
+    appendJsonLine(file('nuggets.jsonl'), record);
+    written += 1;
+    if (written % 20 === 0) out(`  ${written}/${todo.length}`);
+  }
+  checkpoint('chore: nugget drafts');
+  out(`Drafted facts for ${written} questions into ${file('nuggets.jsonl')}`);
 }
 
 async function cmdPool() {
@@ -731,6 +797,8 @@ async function main() {
       if (leaks.length > 0) process.exitCode = 1;
       return;
     }
+    case 'nuggets':
+      return cmdNuggets();
     case 'pool':
       return cmdPool();
     case 'label':
