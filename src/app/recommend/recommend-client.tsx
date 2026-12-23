@@ -23,6 +23,7 @@ import { useSendTurn } from '@/lib/recommend-sessions/use-send-turn';
 import { useSession } from '@/lib/recommend-sessions/use-session';
 import { PickFeedback } from '@/components/feedback/PickFeedback';
 import { ShareButton } from '@/components/share/ShareButton';
+import { ConstraintChips } from '@/components/recommend/ConstraintChips';
 import { WhyNot } from '@/components/recommend/WhyNot';
 import type { SessionDetail, SessionDetailTurn } from '@/lib/recommend-sessions/api';
 import type { RegionConfig } from '@/lib/regions';
@@ -518,6 +519,12 @@ function RecommendClientLoaded({
               {feedbackTarget ? (
                 <ShareButton
                   key={`${feedbackTarget.sessionId}:${feedbackTarget.turnIndex}`}
+                  {...feedbackTarget}
+                />
+              ) : null}
+              {feedbackTarget ? (
+                <ConstraintChips
+                  key={`chips-${feedbackTarget.sessionId}:${feedbackTarget.turnIndex}`}
                   {...feedbackTarget}
                 />
               ) : null}

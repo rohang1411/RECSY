@@ -1,7 +1,7 @@
 /**
- * Database test for "why not this phone?" (Plan 35 WP-43).
+ * Database test for follow-ups on a stored turn: "why not this phone?" and constraint removal (Plan 35 WP-43).
  *
- * Contents: ownership and an exclusion answer from a stored turn.
+ * Contents: ownership, an exclusion answer and a re-rank without the budget.
  * Notes: needs a local Postgres with migrations applied; skipped against hosted databases.
  * Used by: `pnpm test:db`.
  */
@@ -12,11 +12,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { AppDb } from '@/services/db/client';
 import * as schema from '@/services/db/schema';
-import { whyNotForTurn } from '@/services/recommender/why-not-turn';
+import { rerankTurn, whyNotForTurn } from '@/services/recommender/turn-tools';
 
 import { createTestClient, isLocalDb } from './helpers';
 
-describe.skipIf(!isLocalDb())('Why not this phone', () => {
+describe.skipIf(!isLocalDb())('Turn follow-ups', () => {
   let sql: postgres.Sql;
   let db: AppDb;
   let sessionId: string;
@@ -80,5 +80,18 @@ describe.skipIf(!isLocalDb())('Why not this phone', () => {
     await expect(whyNotForTurn(db, { kind: 'device', deviceId }, input)).resolves.toBe(
       `WhyNot Dear ${tag} was left out because of your budget.`,
     );
+  });
+
+  it('re-ranks without a removed constraint', async () => {
+    const owner = { kind: 'device' as const, deviceId };
+    const ref = { sessionId, turnIndex: 0, regionCode: 'US' };
+
+    const before = await rerankTurn(db, owner, { ...ref, drop: [] });
+    expect(before).toEqual({
+      constraints: [{ id: 'budget', chip: 'Budget up to USD 800' }],
+      picks: null,
+    });
+    const after = await rerankTurn(db, owner, { ...ref, drop: ['budget'] });
+    expect(after?.picks?.map((p) => p.name)).toContain(`WhyNot Dear ${tag}`);
   });
 });
