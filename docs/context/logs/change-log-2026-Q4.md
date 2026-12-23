@@ -196,3 +196,8 @@ are built; most have not yet been run against real data or live models.
 - Requirement extraction on the fast-tier model got every slot right in 0.788 of `dev` cases, 95% interval 0.660 to 0.878 [run:2026-12-23-extraction-v1-d5ee0f-56d48c]. Errored cases are left out. The fallback model was not run on the same cases.
 - No ranker pick on `dev` broke a stated constraint, but many picks could not be confirmed because the catalog lacks the field [run:2026-12-23-ranker-constraints-v1-8ba092-56d48c]. No phone records a headphone jack or a card slot.
 - Gold labels are model-drafted and not yet checked by a person.
+
+### 2026-12-23 — Catalog review page
+
+- `/internal/catalog` lists candidates that are neither promoted nor skipped, with their recorded blockers and claims, and lets the signed-in operator promote or skip one. It is behind `INTERNAL_DASHBOARD_ENABLED` and operator sign-in.
+- Closed from the pending list: the OEM page extractor and its tests already exist, and the missing unit and route tests are written. Resume checkpoints for catalog runs were not added: both jobs upsert candidates by stable key, so starting over does not duplicate rows (a MobileAPI restart does spend requests from the monthly budget again).
