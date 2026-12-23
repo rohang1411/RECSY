@@ -173,3 +173,8 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-09 — Private eval store and eval call budget
 
 - Added `src/services/eval/private-store/` (local versioned eval folder outside the repo, immutable dataset versions with hashed manifests, config snapshots, verify) and a ledger-backed call budget for D6, plus `pnpm eval:store`. Owner decisions D1 to D8 are recorded in Plan 35 section 3 notes and project memory; D7 is a local folder, not a private repo or CI. See [eval README](../../eval/README.md#private-eval-store-and-call-budget-plan-35-d6-d7).
+
+### 2026-12-23 — Retired fallback models replaced
+
+- Groq had retired `llama-3.1-8b-instant` and `llama-3.3-70b-versatile`, and NVIDIA its `meta/llama-3.3-70b-instruct`, so those routes answered with errors. The pools now use `openai/gpt-oss-20b`, `openai/gpt-oss-120b` and `qwen/qwen4-35b-a3b`. The fast tier (requirement and spec extraction, support check, curator) is Groq-first again instead of falling through to Gemini.
+- Fallback providers now receive the JSON schema for structured calls, a 429 keeps its status so keys rotate, and `pnpm llm:check-models` lists configured models a provider no longer serves. See [LLM infrastructure](../14-llm-infrastructure.md).
