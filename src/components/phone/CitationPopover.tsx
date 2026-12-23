@@ -27,6 +27,18 @@ function formatTimestamp(seconds: number | null | undefined): string | null {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** "Mar 2026", and whether that is more than a year before `now`. */
+export function sourceAge(iso: string | undefined, now: Date = new Date()) {
+  const date = iso ? new Date(iso) : null;
+  if (!date || Number.isNaN(date.getTime())) return null;
+  const yearAgo = new Date(now);
+  yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
+  return {
+    label: date.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    old: date < yearAgo,
+  };
+}
+
 export function CitationPopover({
   citation,
   label,
@@ -68,6 +80,7 @@ export function CitationPopover({
     : triggerRect.bottom + window.scrollY + 8;
 
   const tsStr = formatTimestamp(citation.startTs);
+  const age = sourceAge(citation.publishedAt);
   const scorePct =
     citation.score != null ? Math.round(Math.min(1, Math.max(0, citation.score)) * 100) : null;
 
@@ -142,6 +155,18 @@ export function CitationPopover({
             ) : null}
           </div>
         </div>
+
+        {age ? (
+          <p
+            className={`mt-2.5 font-mono text-[10px] tracking-widest uppercase ${
+              age.old ? 'text-warning' : 'text-muted-foreground'
+            }`}
+            data-testid="citation-age"
+          >
+            Published {age.label}
+            {age.old ? ' · over a year old' : ''}
+          </p>
+        ) : null}
 
         {/* Source title */}
         <p

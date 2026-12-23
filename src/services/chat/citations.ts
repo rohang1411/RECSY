@@ -31,6 +31,8 @@ export interface ResolvedCitation {
   readonly score?: number;
   /** True when the source disclosed a paid placement (Plan 35 WP-27); the UI labels it. */
   readonly sponsored?: boolean;
+  /** When the source was published (ISO 8601), when known; the UI shows its age. */
+  readonly publishedAt?: string;
 }
 
 export function extractCitationIds(answer: string): string[] {
@@ -103,6 +105,7 @@ export function resolveCitations(
       channel: ch.source.channel ?? null,
       score: ch.score,
       ...(ch.metadata?.sponsored === true ? { sponsored: true } : {}),
+      ...(ch.source.publishedAt ? { publishedAt: ch.source.publishedAt.toISOString() } : {}),
     });
   }
   return out;
