@@ -34,6 +34,13 @@ import {
 } from '@/services/eval/answers/answer-metrics';
 import { collectAnswer, type AnswerRecord } from '@/services/eval/answers/collect';
 import {
+  buildRecallPrompt,
+  parseRecall,
+  summarizeRecall,
+  type NuggetRecord,
+  type RecallRecord,
+} from '@/services/eval/gold/nuggets';
+import {
   answerKey,
   answerPromptHash,
   judgeAnswers,
@@ -225,6 +232,64 @@ async function cmdJudge() {
     `Judged ${r.judged}, cached ${r.cached}, failed ${r.failed}, calls used ${r.callsUsed}. Stopped: ${r.stoppedBecause}.`,
   );
   if (r.stoppedBecause !== 'done') out('Run the same command again to resume.');
+}
+
+/**
+ * Nugget recall: how many of the drafted facts (`pnpm eval:gold nuggets`) each answer states. One call per answer,
+ * cached by answer and prompt, reserved from the `nightly` budget. An answer that declined states none of them.
+ */
+async function cmdNuggets() {
+  const name = nameArg();
+  const [judgeName] = judgeNames();
+  const cfg = JUDGES[judgeName!];
+  const nuggetFile = path.join(store(), 'work', 'wp10', 'nuggets.jsonl');
+  const facts = new Map(
+    jsonl<NuggetRecord>(nuggetFile)
+      .filter((n) => n.nuggets.length > 0)
+      .map((n) => [`${n.queryId}|${n.phoneSlug}`, n.nuggets]),
+  );
+  const ledger = path.join(runDir(name), `nuggets-${judgeName}.jsonl`);
+  const cached = new Map(jsonl<RecallRecord>(ledger).map((r) => [r.key, r]));
+  const budget = new CallBudget(ledgerPath(store()));
+  const judge = judgeClient(judgeName!);
+  const pacer = new RequestPacer(
+    cfg.rpm,
+    cfg.tpm,
+    Date.now,
+    (ms) => new Promise((res) => setTimeout(res, ms)),
+  );
+  const records: RecallRecord[] = [];
+  let failed = 0;
+  for (const answer of latestAnswers(name, splitArg())) {
+    const nuggets = facts.get(`${answer.queryId}|${answer.phoneSlug}`);
+    if (!nuggets || answer.error) continue;
+    if (declinedAnswer(answer)) {
+      records.push({ key: answer.queryId, judge: judgeName!, found: nuggets.map(() => false) });
+      continue;
+    }
+    const prompt = buildRecallPrompt(nuggets, answer.shownText);
+    const key = sha256(prompt.system + prompt.user);
+    let record = cached.get(key);
+    if (!record) {
+      await pacer.wait(Math.ceil((prompt.system.length + prompt.user.length) / 4));
+      budget.reserve('nightly');
+      const found = parseRecall(await judge.complete(prompt), nuggets.length);
+      if (!found) {
+        failed += 1;
+        continue;
+      }
+      record = { key, judge: judgeName!, found };
+      appendFileSync(ledger, JSON.stringify(record) + '\n');
+    }
+    records.push(record);
+  }
+  const r = summarizeRecall(records);
+  out(`${r.answers} answers with drafted facts, ${failed} replies unreadable`);
+  out(
+    r.value === null
+      ? 'nugget recall: n/a'
+      : `nugget recall  ${r.value.toFixed(3)}  [${r.ci95![0].toFixed(3)}, ${r.ci95![1].toFixed(3)}]  ${r.found}/${r.total} (facts are model drafts, not checked by a person)`,
+  );
 }
 
 const fmtR = (r: Ratio) =>
@@ -422,12 +487,14 @@ async function main() {
   if (cmd === 'generate') return cmdGenerate();
   if (cmd === 'report') return cmdReport();
   if (cmd === 'judge') return cmdJudge();
+  if (cmd === 'nuggets') return cmdNuggets();
   if (cmd === 'validate') return cmdValidate();
   out(
     [
       'Usage:',
       '  pnpm eval:answers generate --name=<label> [--split=dev|test --final] [--limit=N] [--rpm=4]',
       '  pnpm eval:answers judge --name=<label> --judge=groq|nim [--max-calls=N]',
+      '  pnpm eval:answers nuggets --name=<label> --judge=groq|nim',
       '  pnpm eval:answers validate build|report --name=<label> [--n=100]',
       '  pnpm eval:answers report --name=<label> [--split=dev|test --final] [--record]',
     ].join('\n'),

@@ -139,6 +139,16 @@ All steps run locally with `pnpm eval:gold` and keep private data under `$EVAL_P
 
 The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`, a different family from the Gemini generator. Their pacing is set under the limits measured with `pnpm eval:quota`. None of this has labeled real data yet, so no label quality figure exists.
 
+## Nuggets and pairwise preferences (Plan 35 WP-10, WP-13)
+
+- `pnpm eval:gold nuggets --judge=nim|groq` drafts the facts each answerable `dev` question's answer should contain,
+  from passages labelled 2 or higher, into `work/wp10/nuggets.jsonl`. It resumes where it stopped.
+  `pnpm eval:answers nuggets --name=<label> --judge=...` then reports how many of those facts the answers state.
+  The facts are model drafts that no person has checked.
+- `pnpm eval:recommender prefs build --name=<label>` writes `work/wp13/<label>/preferences.html`: pairs of phones that
+  meet a persona's constraints. Choose in the page, download the file, then
+  `pnpm eval:recommender prefs report --name=<label> --answers=<file>` says how often the ranker agrees.
+
 ## Publishing the benchmark (Plan 35 WP-42)
 
 `pnpm eval:gold publish --version=<built version>` writes "RECSY-PhoneQA v1" to `$EVAL_PRIVATE_DIR/publish/`: the authored `dev` questions, their graded labels, and for each passage a source link with an excerpt of at most 40 words (`--excerpt-words`). Reddit passages carry the link only. The `test` split, questions from user logs and passages without a known source are left out, and the command stops if a test question has leaked into the repository. It needs the eval database for the source links. Nothing is copied into this repository: read the output, choose a licence, then publish it. Nuggets are not part of v1.

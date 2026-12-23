@@ -27,6 +27,13 @@ import path from 'node:path';
 
 import { RequestPacer } from '@/services/eval/gold/judge';
 import { goldQuerySchema } from '@/services/eval/gold/query-set';
+import {
+  buildPreferenceHtml,
+  choosePairs,
+  preferenceAgreement,
+  preferenceFacts,
+  type PreferencePair,
+} from '@/services/eval/gold/preferences';
 import { extractionGoldSchema, recommendationGoldSchema } from '@/services/eval/gold/task-gold';
 import { resolveStoreDir, sha256 } from '@/services/eval/private-store/store';
 import {
@@ -284,17 +291,87 @@ async function cmdRank() {
   }
 }
 
+/** Pairs of feasible phones for a person to choose between, and the report on how often the ranker agrees. */
+async function cmdPrefs(sub: 'build' | 'report') {
+  const dir = runDir(nameArg());
+  const pairsFile = path.join(dir, 'pairs.json');
+  if (sub === 'report') {
+    const answers = opt('answers');
+    if (!answers) throw new Error('Pass --answers=<preferences.json>');
+    const r = preferenceAgreement(
+      JSON.parse(readFileSync(pairsFile, 'utf8')) as PreferencePair[],
+      JSON.parse(readFileSync(answers, 'utf8')) as Record<string, string>,
+    );
+    out(`${r.answered}/${r.pairs} answered, ${r.clear} with a clear choice`);
+    out(
+      r.value === null
+        ? 'agreement: n/a'
+        : `ranker agrees  ${r.value.toFixed(3)}  [${r.ci95![0].toFixed(3)}, ${r.ci95![1].toFixed(3)}]  ${r.agreed}/${r.clear}`,
+    );
+    return;
+  }
+  const split = splitArg();
+  const gold = new Map(
+    jsonl<unknown>(wp10('recommendation-gold.jsonl')).map((g) => {
+      const p = recommendationGoldSchema.parse(g);
+      return [p.id, p] as const;
+    }),
+  );
+  const queries = jsonl<unknown>(wp10('queries.jsonl'))
+    .map((q) => goldQuerySchema.parse(q))
+    .filter((q) => q.task === 'recommendation' && q.split === split);
+  const [{ getDb }, { loadRecommendationCatalog }, { rankCandidates }, { ASPECT_NAMES }] =
+    await Promise.all([
+      import('@/services/db/client'),
+      import('@/services/recommender/catalog'),
+      import('@/services/recommender/match'),
+      import('@/lib/constants'),
+    ]);
+  const catalog = await loadRecommendationCatalog(getDb());
+  const weights = new Map(ASPECT_NAMES.map((a) => [a, 1 / ASPECT_NAMES.length]));
+  const now = new Date();
+  const pairs = queries.flatMap((q) => {
+    const g = gold.get(q.id);
+    if (!g) return [];
+    const requirements = personaRequirements(g);
+    const rank = (entries: typeof catalog) =>
+      rankCandidates(entries, requirements, weights, { now });
+    const picked = rank(catalog).picks.flatMap((p) => {
+      const entry = catalog.find((x) => x.phoneId === p.phoneId);
+      return entry ? [entry] : [];
+    });
+    const others = catalog.filter(
+      (e) => !picked.includes(e) && rank([e]).funnel?.specEligibleCount === 1,
+    );
+    return choosePairs(
+      { id: q.id, request: q.text },
+      picked,
+      others,
+      (e) => ({ name: `${e.brand} ${e.model}`, facts: preferenceFacts(e) }),
+      (x, y) => (rank([x, y]).picks[0]?.phoneId === y.phoneId ? y : x),
+    );
+  });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(pairsFile, JSON.stringify(pairs, null, 1));
+  const page = path.join(dir, 'preferences.html');
+  writeFileSync(page, buildPreferenceHtml(pairs));
+  out(`${pairs.length} pairs written to ${page}`);
+}
+
 async function main() {
   const [cmd, sub] = args.filter((a) => !a.startsWith('--'));
   if (cmd === 'extract' && sub === 'generate') return cmdExtractGenerate();
   if (cmd === 'extract' && sub === 'report') return cmdExtractReport();
   if (cmd === 'rank') return cmdRank();
+  if (cmd === 'prefs' && (sub === 'build' || sub === 'report')) return cmdPrefs(sub);
   out(
     [
       'Usage:',
       '  pnpm eval:recommender extract generate --name=<label> [--split=dev|test --final] [--limit=N] [--rpm=4]',
       '  pnpm eval:recommender extract report --name=<label> [--split=dev|test --final] [--record]',
       '  pnpm eval:recommender rank --name=<label> [--split=dev|test --final] [--record]   (needs DATABASE_URL)',
+      '  pnpm eval:recommender prefs build --name=<label>    (needs DATABASE_URL)',
+      '  pnpm eval:recommender prefs report --name=<label> --answers=<preferences.json>',
     ].join('\n'),
   );
 }
