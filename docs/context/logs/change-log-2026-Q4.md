@@ -190,3 +190,9 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-23 — Nuggets and pairwise preferences in the gold set
 
 - Added commands to draft answer facts from labelled passages and measure how many an answer states, and to have a person choose between two feasible phones and compare that with the ranker. See [eval README](../../eval/README.md#nuggets-and-pairwise-preferences-plan-35-wp-10-wp-13). No recall or agreement figure has been measured yet.
+
+### 2026-12-23 — First extraction and ranker baselines
+
+- Requirement extraction on the fast-tier model got every slot right in 0.788 of `dev` cases, 95% interval 0.660 to 0.878 [run:2026-12-23-extraction-v1-d5ee0f-56d48c]. Errored cases are left out. The fallback model was not run on the same cases.
+- No ranker pick on `dev` broke a stated constraint, but many picks could not be confirmed because the catalog lacks the field [run:2026-12-23-ranker-constraints-v1-8ba092-56d48c]. No phone records a headphone jack or a card slot.
+- Gold labels are model-drafted and not yet checked by a person.
