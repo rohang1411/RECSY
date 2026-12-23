@@ -205,6 +205,8 @@ export const env = createEnv({
     BILLING_PROVIDER: z.enum(['stripe', 'fake']).default('stripe'),
     STRIPE_MODE: z.enum(['test', 'live']).optional(),
     STRIPE_SECRET_KEY: z.string().optional(),
+    /** `commercial` only when the hosting plan allows selling; a live Stripe key is refused otherwise. */
+    DEPLOY_TIER: z.enum(['hobby', 'commercial']).optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     STRIPE_API_VERSION: z.string().default('2024-12-18.acacia'),
     STRIPE_AUTOMATIC_TAX: z
@@ -376,6 +378,7 @@ export const env = createEnv({
     BILLING_PROVIDER: process.env.BILLING_PROVIDER ?? 'stripe',
     STRIPE_MODE: process.env.STRIPE_MODE,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    DEPLOY_TIER: process.env.DEPLOY_TIER || undefined,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     STRIPE_API_VERSION: process.env.STRIPE_API_VERSION ?? '2024-12-18.acacia',
     STRIPE_AUTOMATIC_TAX: process.env.STRIPE_AUTOMATIC_TAX ?? 'false',
