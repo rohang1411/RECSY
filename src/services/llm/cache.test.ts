@@ -348,3 +348,18 @@ describe('CachedLlmProvider — structured schema revalidation', () => {
     });
   });
 });
+
+describe('CachedLlmProvider — stored prompt', () => {
+  it.each([
+    ['keeps none of the prompt by default', undefined, false],
+    ['keeps an excerpt when asked to', true, true],
+  ])('%s', async (_label, storeRaw, kept) => {
+    makeDbMiss();
+    const provider = new CachedLlmProvider(makeInner(), true, storeRaw);
+    await provider.chat({ model: 'gemini', messages: [{ role: 'user', content: 'my question' }] });
+    await vi.waitFor(() => expect(mockInsert).toHaveBeenCalled());
+    const values = mockInsert.mock.results.at(-1)!.value.values.mock.calls.at(-1)![0];
+    expect(values.promptRaw.includes('my question')).toBe(kept);
+    if (!kept) expect(values.promptRaw).toBe('');
+  });
+});
