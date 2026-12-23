@@ -30,13 +30,13 @@ export default async function PhoneOpengraphImage({
   return new ImageResponse(
     <div
       style={{
-        width: '100%',
-        height: '100%',
+        width: size.width,
+        height: size.height,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
         padding: 64,
-        background: 'linear-gradient(150deg, #0d0d10 0%, #1f2937 45%, #0b1220 100%)',
+        background: 'linear-gradient(150deg, #0d0d10, #1f2937, #0b1220)',
         color: '#f5f5f2',
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       }}
