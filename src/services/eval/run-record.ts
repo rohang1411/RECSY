@@ -93,5 +93,6 @@ export function wilsonInterval(successes: number, n: number): [number, number] {
   const denom = 1 + (z95 * z95) / n;
   const centre = (p + (z95 * z95) / (2 * n)) / denom;
   const half = (z95 * Math.sqrt((p * (1 - p)) / n + (z95 * z95) / (4 * n * n))) / denom;
-  return [Math.max(0, centre - half), Math.min(1, centre + half)];
+  // Rounding can leave a bound a hair past `p` when p is 0 or 1; the record schema requires it inside.
+  return [Math.max(0, Math.min(p, centre - half)), Math.min(1, Math.max(p, centre + half))];
 }

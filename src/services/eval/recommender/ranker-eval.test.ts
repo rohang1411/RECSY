@@ -130,13 +130,29 @@ describe('evaluatePersona', () => {
       expectInfeasible: false,
       catalog,
       picks: [a],
+      keeps: () => false,
       now: NOW,
     });
-    // Feasible: only a (b says no, d is over budget, e is too old). c is wrongly excluded: NFC unknown.
+    // Feasible: only a (b says no, d is over budget, e is too old). c is undecidable: NFC unknown.
     expect(r.feasible).toBe(1);
+    expect(r.undecidable).toBe(1);
     expect(r.wronglyExcluded).toBe(1);
     expect(r.violatingPicks).toBe(0);
     expect(r.unverifiedPicks).toBe(0);
+  });
+
+  it('does not call a phone wrongly excluded when the ranker keeps it', () => {
+    const r = evaluatePersona({
+      id: 'p',
+      gold,
+      expectInfeasible: false,
+      catalog,
+      picks: [a],
+      keeps: () => true,
+      now: NOW,
+    });
+    expect(r.undecidable).toBe(1);
+    expect(r.wronglyExcluded).toBe(0);
   });
 
   it('flags picks that break a constraint and picks that cannot be confirmed', () => {
@@ -146,6 +162,7 @@ describe('evaluatePersona', () => {
       expectInfeasible: false,
       catalog,
       picks: [a, b, c, d],
+      keeps: () => false,
       now: NOW,
     });
     expect(r.violatingPicks).toBe(2); // b (no NFC) and d (over budget)
@@ -160,6 +177,7 @@ describe('evaluatePersona', () => {
       expectInfeasible: false,
       catalog: [phone('x', { price: null })],
       picks: [phone('x', { price: null })],
+      keeps: () => false,
       now: NOW,
     });
     expect(r.unverifiedPicks).toBe(1);
@@ -175,6 +193,7 @@ describe('evaluatePersona', () => {
       expectInfeasible: false,
       catalog: [iphone, fold, a],
       picks: [fold],
+      keeps: () => false,
       now: NOW,
     });
     expect(r.feasible).toBe(1); // only the iPhone
@@ -192,6 +211,7 @@ describe('summarizeRanker', () => {
     unverifiedPicks: 0,
     feasible: 0,
     wronglyExcluded: 0,
+    undecidable: 0,
     ...over,
   });
 

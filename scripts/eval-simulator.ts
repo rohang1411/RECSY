@@ -172,6 +172,9 @@ async function cmdGenerate() {
           expectInfeasible: false,
           catalog,
           picks,
+          keeps: (entry) =>
+            rankCandidates([entry], requirements, weights, { now: new Date() }).funnel
+              ?.specEligibleCount === 1,
         });
         return {
           requirements,

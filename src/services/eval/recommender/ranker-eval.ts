@@ -9,8 +9,9 @@
  * regression guard on the filter path and on missing-data handling; it is not an independent source of truth about
  * phone specs, which come from the same catalog. Three-state feature checks (`yes`, `no`, `unknown`) separate a phone
  * that lacks a feature from a phone whose spec does not say. Before Plan 35 WP-26 the ranker treated unknown as a
- * failure; the same count (phones excluded only because of unknown data, `wronglyExcluded`) is the before and after
- * measure of that fix, and a nonzero value now means the ranker still drops unknowns (Plan 35 N-13). The phone age limit of the
+ * failure. `undecidable` counts phones whose eligibility rests on unknown data (a catalog gap);
+ * `wronglyExcluded` counts those the ranker also drops, so a nonzero value means it still treats unknown as
+ * failure (Plan 35 N-13). The phone age limit of the
  * production ranker (3.5 years) is applied to the feasible set too, so age alone is not counted as an empty
  * result. The ranker is called as production does (no relaxation, equal aspect weights, no query embedding), so
  * the semantic bonus is absent; the rank function is injected so tests need no database.
@@ -163,7 +164,9 @@ export interface PersonaResult {
   readonly unverifiedPicks: number;
   /** Phones that meet every constraint by spec and are recent enough. */
   readonly feasible: number;
-  /** Phones left out only because a requested feature is `unknown` in their spec. */
+  /** Phones that no spec rules out but whose spec is silent on a requested feature. */
+  readonly undecidable: number;
+  /** Undecidable phones that the ranker drops. */
   readonly wronglyExcluded: number;
 }
 
@@ -173,16 +176,22 @@ export function evaluatePersona(input: {
   expectInfeasible: boolean;
   catalog: readonly PhoneCatalogEntry[];
   picks: readonly PhoneCatalogEntry[];
+  /** Whether the ranker keeps this phone as a candidate for the persona. */
+  keeps: (entry: PhoneCatalogEntry) => boolean;
   now?: Date;
 }): PersonaResult {
   const now = input.now ?? new Date();
   let feasible = 0;
+  let undecidable = 0;
   let wrongly = 0;
   for (const e of input.catalog) {
     const c = checkEntry(e, input.gold, now);
     if (!c.recent || c.budget !== 'yes' || c.platform !== 'yes' || c.foldable !== 'yes') continue;
     if (c.features.every((s) => s === 'yes')) feasible += 1;
-    else if (c.features.every((s) => s !== 'no')) wrongly += 1;
+    else if (c.features.every((s) => s !== 'no')) {
+      undecidable += 1;
+      if (!input.keeps(e)) wrongly += 1;
+    }
   }
   let violating = 0;
   let unverified = 0;
@@ -200,6 +209,7 @@ export function evaluatePersona(input: {
     violatingPicks: violating,
     unverifiedPicks: unverified,
     feasible,
+    undecidable,
     wronglyExcluded: wrongly,
   };
 }
@@ -228,6 +238,8 @@ export interface RankerSummary {
   /** Share of personas with at least one wrongly excluded phone. */
   readonly wronglyExcludedPersonas: Rate;
   readonly wronglyExcludedPhones: number;
+  /** Share of personas whose eligible set depends on missing spec data. */
+  readonly undecidablePersonas: Rate;
   /** Distinct phones picked across personas, out of the catalog size. */
   readonly coverage: { distinct: number; catalog: number };
 }
@@ -250,6 +262,7 @@ export function summarizeRanker(
       results.length,
     ),
     wronglyExcludedPhones: results.reduce((s, r) => s + r.wronglyExcluded, 0),
+    undecidablePersonas: rate(results.filter((r) => r.undecidable > 0).length, results.length),
     coverage: { distinct: new Set(results.flatMap((r) => r.pickSlugs)).size, catalog: catalogSize },
   };
 }
