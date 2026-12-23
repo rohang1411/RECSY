@@ -178,3 +178,7 @@ are built; most have not yet been run against real data or live models.
 
 - Groq had retired `llama-3.1-8b-instant` and `llama-3.3-70b-versatile`, and NVIDIA its `meta/llama-3.3-70b-instruct`, so those routes answered with errors. The pools now use `openai/gpt-oss-20b`, `openai/gpt-oss-120b` and `qwen/qwen4-35b-a3b`. The fast tier (requirement and spec extraction, support check, curator) is Groq-first again instead of falling through to Gemini.
 - Fallback providers now receive the JSON schema for structured calls, a 429 keeps its status so keys rotate, and `pnpm llm:check-models` lists configured models a provider no longer serves. See [LLM infrastructure](../14-llm-infrastructure.md).
+
+### 2026-12-23 — Diversity rerank no longer ignores relevance
+
+- MMR compared fused rank scores of a few hundredths with cosine similarity of up to 1. Relevance is now scaled to 0..1 first. Hybrid recall@8 on the dev split went from 0.297 [run:2026-12-23-retrieval-v3-d0dd02-56d48c] to 0.492 [run:2026-12-23-retrieval-v3-d0dd02-6bca52]. Labels are provisional (LLM-judged, not yet human-checked), and two of the labelled searches name a phone that is not in the catalog. The answer eval was not rerun.
