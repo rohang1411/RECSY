@@ -215,3 +215,7 @@ are built; most have not yet been run against real data or live models.
 
 - ESLint now rejects non-ASCII text in HTTP header literals (not in the files where `no-restricted-syntax` is off). The six remaining lint warnings in tests are fixed.
 - Closed: session expiry is already done by `db:prune`. `getDb` was not renamed to `useDb`, because a `use` prefix marks a React hook to the linter.
+
+### 2026-12-23 — Phone share card
+
+- `/p/[slug]` has its own link preview image and title with the phone name.

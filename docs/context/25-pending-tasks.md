@@ -89,7 +89,6 @@ Gemini-enabled Wikipedia/GSMArena enrichment can promote only when
 | Item                            | Notes                                                                                                                             |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Offline PWA service worker      | Manifest exists; no `sw.js` yet                                                                                                   |
-| Per-route OG cards              | `/p/[slug]` should generate a phone-specific OG image                                                                             |
 | `image_url` backfill            | ~30 phones missing; needs `spec-embed:backfill --with-images` or manual CSV import                                                |
 | Candidate logging in DB         | Log recommender candidates to a `recommendation_events` table for future calibration                                              |
 | Gemini Pro tie-break            | When `scoresTied` and the Pro model is available, use it to break ties with a reasoning summary                                   |
