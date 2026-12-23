@@ -7,6 +7,9 @@
  */
 import { sql } from 'drizzle-orm';
 import type { AppQueryDb } from '@/services/db/client';
+import { findDrift, readDriftWindows } from '@/services/eval/online/drift';
+
+import { missedJobs, readJobHeartbeats } from './jobs';
 
 export type AlertSeverity = 'page' | 'warn' | 'info';
 
@@ -276,6 +279,58 @@ export async function checkAnonIpSpike(db: AppQueryDb): Promise<AlertResult> {
 }
 
 /**
+ * 11. job_heartbeat: a scheduled money-touching job has had no successful run for two intervals.
+ */
+export async function checkJobHeartbeats(
+  db: AppQueryDb,
+  now: Date = new Date(),
+): Promise<AlertResult> {
+  try {
+    const rows = await readJobHeartbeats(db);
+    const missed = missedJobs(rows, now);
+    return {
+      key: 'job_heartbeat',
+      fired: missed.length > 0,
+      severity: 'warn',
+      summary: missed.length
+        ? `No successful run for two intervals: ${missed.join(', ')}`
+        : `${rows.length} scheduled job(s) reporting`,
+      details: { missed },
+    };
+  } catch {
+    return {
+      key: 'job_heartbeat',
+      fired: false,
+      severity: 'info',
+      summary: 'Job heartbeat unavailable (is migration 0024 applied?)',
+    };
+  }
+}
+
+export async function checkEvalDrift(db: AppQueryDb): Promise<AlertResult> {
+  try {
+    const { recent, baseline } = await readDriftWindows(db);
+    const drifted = findDrift(recent, baseline);
+    return {
+      key: 'eval_drift',
+      fired: drifted.length > 0,
+      severity: 'warn',
+      summary: drifted.length
+        ? `Q&A traffic moved against the previous four weeks: ${drifted.join(', ')}`
+        : 'No Q&A drift detected',
+      details: { drifted },
+    };
+  } catch {
+    return {
+      key: 'eval_drift',
+      fired: false,
+      severity: 'info',
+      summary: 'Drift check unavailable (is migration 0025 applied?)',
+    };
+  }
+}
+
+/**
  * Evaluates all SQL-driven alert rules against the active database.
  */
 export async function evaluateAllAlertRules(
@@ -297,6 +352,8 @@ export async function evaluateAllAlertRules(
     await checkLedgerDrift(db),
     await checkPlatformCap(db, envOpts?.defaultCap),
     await checkAnonIpSpike(db),
+    await checkJobHeartbeats(db),
+    await checkEvalDrift(db),
   ];
 
   if (envOpts?.quotaMode) {

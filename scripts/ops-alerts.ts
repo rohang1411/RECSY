@@ -8,36 +8,8 @@
  */
 import { closeDb, getDb } from '@/services/db/client';
 import { env } from '@/env';
-import { evaluateAllAlertRules, type AlertResult } from '@/services/ops/alert-rules';
-
-async function postAlertWebhook(webhookUrl: string, alerts: AlertResult[]): Promise<void> {
-  const firedAlerts = alerts.filter((a) => a.fired);
-  if (firedAlerts.length === 0) return;
-
-  const content = firedAlerts
-    .map((a) => `[${a.severity.toUpperCase()}] **${a.key}**: ${a.summary}`)
-    .join('\n');
-
-  const payload = {
-    content: `🚨 **RECSY Ops Alert Triggered**:\n${content}\n\n*Review dashboard at /internal/usage*`,
-    username: 'RECSY Ops Sentry',
-  };
-
-  try {
-    const res = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      console.error(`[ops:alerts] Webhook delivery failed: HTTP ${res.status}`);
-    } else {
-      console.log(`[ops:alerts] Dispatched webhook alert for ${firedAlerts.length} issue(s)`);
-    }
-  } catch (err) {
-    console.error('[ops:alerts] Failed to deliver alert webhook:', err);
-  }
-}
+import { evaluateAllAlertRules } from '@/services/ops/alert-rules';
+import { postAlertWebhook } from '@/services/ops/alert-webhook';
 
 async function main() {
   console.log('== RECSY Ops Alert Audit ==');

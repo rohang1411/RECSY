@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { env } from '@/env';
+import { liveCheckoutBlocked } from '@/lib/billing-env';
 import { AppError } from '@/lib/errors';
 import { getDb, type AppQueryDb } from '@/services/db/client';
 import { logger } from '@/services/logger';
@@ -41,6 +42,10 @@ export async function startCheckout(
   // 1. Guard: Billing enabled & allowlist
   const billingEnabled = env.BILLING_ENABLED || provider instanceof FakeBillingProvider;
   if (!billingEnabled) {
+    throw new AppError('BILLING_NOT_AVAILABLE', 'Billing is currently disabled.', { status: 403 });
+  }
+  if (liveCheckoutBlocked(env.STRIPE_SECRET_KEY, env.DEPLOY_TIER)) {
+    log.error('live Stripe key on a deployment that is not declared commercial; checkout refused');
     throw new AppError('BILLING_NOT_AVAILABLE', 'Billing is currently disabled.', { status: 403 });
   }
 

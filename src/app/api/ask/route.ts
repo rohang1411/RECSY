@@ -78,6 +78,7 @@ function createReplayResponse(
         enc.encode(
           `${JSON.stringify({
             type: 'done',
+            queryId: replay.queryId,
             citations: replay.citations,
             model: 'replayed',
             quota: replay.quota,

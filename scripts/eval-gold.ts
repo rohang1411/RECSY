@@ -2,8 +2,8 @@
 /**
  * Gold dataset v3 CLI (Plan 35 WP-10).
  *
- * Contents: `status`, `preflight`, `queries check`, `leakage`, `pool`, `label`, `review build|report|second|report-second` and
- * `build`. Run `pnpm eval:gold` with no arguments for usage.
+ * Contents: `status`, `preflight`, `queries check`, `leakage`, `pool`, `label`, `review build|report|second|report-second`,
+ * `build` and `publish`. Run `pnpm eval:gold` with no arguments for usage.
  *
  * Notes: everything private (queries, pooled passages, labels, human grades) lives under
  * `$EVAL_PRIVATE_DIR/work/wp10/` and is finalised into the store as dataset `gold-v3`; nothing is written into this
@@ -29,8 +29,18 @@ import {
   type SampledItem,
 } from '@/services/eval/gold/adjudication';
 import { bootstrapKappa, type Pair } from '@/services/eval/gold/agreement';
+import {
+  benchmarkReadme,
+  buildPublicBenchmark,
+  DEFAULT_EXCERPT_WORDS,
+} from '@/services/eval/gold/benchmark';
 import { extractionGoldSchema, recommendationGoldSchema } from '@/services/eval/gold/task-gold';
-import { labelSummary, resolveFinalLabels, toQrelsJsonl } from '@/services/eval/gold/dataset';
+import {
+  labelSummary,
+  resolveFinalLabels,
+  toQrelsJsonl,
+  type Qrel,
+} from '@/services/eval/gold/dataset';
 import {
   RequestPacer,
   appendJsonLine,
@@ -532,6 +542,46 @@ function cmdReportSecond() {
   );
 }
 
+/** Write the public `dev` split of a stored dataset version to the private store, for the owner to review. */
+async function cmdPublish() {
+  const version = opt('version');
+  if (!version) throw new Error('Pass --version=<a built gold-v3 version>');
+  const dataset = path.join(store(), 'datasets', 'gold-v3', version);
+  const read = <T>(name: string) => readJsonl<T>(path.join(dataset, name));
+  const queries = read<unknown>('queries.jsonl').map((q) => goldQuerySchema.parse(q));
+  if (queries.length === 0) throw new Error(`No dataset at ${dataset}`);
+  const leaks = checkLeakage({ queries, repoTexts: scanRepoTexts(repoRoot) });
+  if (leaks.length > 0)
+    throw new Error('Test questions have leaked; run `pnpm eval:gold leakage` first.');
+  const pool = read<PoolEntry>('pool.jsonl');
+  const [{ getDb }, { sources }, { inArray }] = await Promise.all([
+    import('@/services/db/client'),
+    import('@/services/db/schema'),
+    import('drizzle-orm'),
+  ]);
+  const ids = [...new Set(pool.map((e) => e.sourceId))];
+  const rows = await getDb()
+    .select({ id: sources.id, url: sources.url, type: sources.type })
+    .from(sources)
+    .where(inArray(sources.id, ids));
+  const benchmark = buildPublicBenchmark({
+    queries,
+    pool,
+    qrels: read<Qrel>('qrels.jsonl'),
+    sources: new Map(rows.map((r) => [r.id, { url: r.url, type: r.type }])),
+    excerptWords: num('excerpt-words', DEFAULT_EXCERPT_WORDS),
+  });
+  const dir = path.join(store(), 'publish', `recsy-phoneqa-${version}`);
+  const jsonl = (items: readonly unknown[]) =>
+    items.map((i) => JSON.stringify(i)).join('\n') + '\n';
+  writeText(path.join(dir, 'queries.jsonl'), jsonl(benchmark.queries));
+  writeText(path.join(dir, 'passages.jsonl'), jsonl(benchmark.passages));
+  writeText(path.join(dir, 'qrels.jsonl'), jsonl(benchmark.qrels));
+  writeText(path.join(dir, 'README.md'), benchmarkReadme(benchmark));
+  out(JSON.stringify(benchmark.withheld));
+  out(`Written to ${dir}. Read it before copying it anywhere public.`);
+}
+
 function cmdBuild() {
   const version = opt('version');
   if (!version) throw new Error('Pass --version=<e.g. 3.0.0>');
@@ -677,9 +727,11 @@ async function main() {
       return cmdReportSecond();
     case 'build':
       return cmdBuild();
+    case 'publish':
+      return cmdPublish();
     default:
       out(
-        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank (pool); --batch --max-calls --daily-cap --rpm --concurrency (label); --embed-rpm (pool); --fraction --seed --force --partial (review build); --record (review report); --count (review second).',
+        'Usage: pnpm eval:gold <status | queries check | leakage | pool | label --judge=groq|nim | review build | review report --grades=F | review second | review report-second --grades=F | build --version=V | publish --version=V> [flags]\nFlags: --limit --top-k --random --with-rerank --embed-rpm (pool); --batch --max-calls --daily-cap --rpm --concurrency (label); --fraction --seed --force --partial (review build); --record (review report); --count (review second); --excerpt-words (publish).',
       );
       process.exitCode = cmd ? 1 : 0;
   }

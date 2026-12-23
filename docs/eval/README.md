@@ -139,6 +139,10 @@ All steps run locally with `pnpm eval:gold` and keep private data under `$EVAL_P
 
 The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`, a different family from the Gemini generator. Their pacing is set under the limits measured with `pnpm eval:quota`. None of this has labeled real data yet, so no label quality figure exists.
 
+## Publishing the benchmark (Plan 35 WP-42)
+
+`pnpm eval:gold publish --version=<built version>` writes "RECSY-PhoneQA v1" to `$EVAL_PRIVATE_DIR/publish/`: the authored `dev` questions, their graded labels, and for each passage a source link with an excerpt of at most 40 words (`--excerpt-words`). Reddit passages carry the link only. The `test` split, questions from user logs and passages without a known source are left out, and the command stops if a test question has leaked into the repository. It needs the eval database for the source links. Nothing is copied into this repository: read the output, choose a licence, then publish it. Nuggets are not part of v1.
+
 ## Retrieval harness v3 (Plan 35 WP-11)
 
 `pnpm eval:retrieval:v3` scores the real retrievers against the graded qrels of the private dataset `gold-v3` (built by `pnpm eval:gold build`). It needs the eval database from `.env.local` and writes per-unit scores to `$EVAL_PRIVATE_DIR/work/wp11/runs/`. A unit is one (query, phone) pair.
@@ -293,3 +297,22 @@ To see the spans in a trace backend (needs a deploy and an account, so it is you
 - **Stage timings** need `LOAD_OPERATOR_TOKEN` set to the operator token, because the server hides `Server-Timing` from the public. Move rate limiting to Redis only if its stage ranks in the top three of the printed list.
 - **Record a run** with `--record`: it writes `eval-runs/<runId>.json` (first-token and total times, error rate with a Wilson interval) so a result can be cited as `[run:<runId>]`.
 - **What the tests cover.** The stream reader, the percentile and 429 handling and the verdict logic are unit-tested (`src/services/eval/load/ask-load.test.ts`), and the script ran against a local fake server to check the mechanics. That says nothing about the service: no latency or error rate has been measured. Run it from your machine against a preview.
+
+## pgvector filtered search and database size (Plan 35 WP-33)
+
+Vector search is filtered to one phone (`WHERE c.phone_id = ...`). With an HNSW index that filter is applied after the index returns its nearest candidates (`hnsw.ef_search`, 40 by default), so a phone with few chunks can get fewer rows than asked for. pgvector 0.8.0 added `hnsw.iterative_scan`, which keeps scanning until the limit is met.
+
+- **Check your database:** `pnpm vector:plan-check [--k=30] [--phones=40]` (read-only, needs `DATABASE_URL`, no LLM). It prints the pgvector version, `hnsw.ef_search`, how many probed phones got fewer rows than `min(k, chunks)` from the production query and from the same query with iterative scan on, each one's recall against an exact search, whether the plan used the HNSW index, the database size and the biggest tables. The probe uses a chunk of a different phone as the query vector, which is the case where the filter removes most candidates. It is a count on your database, not a quality metric.
+- **The setting:** `PGVECTOR_ITERATIVE_SCAN=strict_order` makes the retriever set `hnsw.iterative_scan` for the length of each vector query's transaction. It is off by default because it needs pgvector 0.8.0 or later and a check first. Only `strict_order` is offered: `relaxed_order` can return rows out of order, which would break the ordered LIMIT.
+- **Tier decision:** compare the printed database size with your Supabase plan's limit and the usage page's egress. Nothing here picks a tier.
+
+## Online eval loop (Plan 35 WP-16)
+
+Live traffic feeds a human review queue. No step calls a model.
+
+- **Sample.** Schedule the `recsy-eval-sample` job in `drizzle/scheduler.sql`, or run `pnpm eval:online sample [days]`. It queues a few cases per stratum: wrong-spec reports, thumbs down, abstentions despite similar evidence, unsupported claims, dismissed picks, and random answered, abstained and recommended cases.
+- **Review.** Open `/internal/eval/review`, enter the eval access token, and mark each case good, bad or skip with an optional failure tag.
+- **Promote.** `pnpm eval:online export` writes reviewed questions, scrubbed of emails, links, handles and numbers, to `$EVAL_PRIVATE_DIR/work/wp16/`. Read them before using them, add the keepers to the `dev` split, and never to `test`. They come from real users, so decide before sending them to a free model tier that trains on inputs.
+- **Deletion.** The queue stores references only, so clearing history or deleting an account removes the queued cases. Files already exported are anonymized copies and are not removed.
+- **Drift.** The `eval_drift` alert compares the last week's abstention, unsupported-claim, thumbs-down and non-Latin question rates with the four weeks before. The limits in `drift.ts` are starting choices. Query category mix and judge scores are not tracked, because no category or online judge exists.
+- **Changes.** `eval-triggers.json` records hashes of prompts, ranking constants, judges and default models. When one changes, `pnpm test` fails until you run the matching evals and then `pnpm eval:triggers --write`.

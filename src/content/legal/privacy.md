@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026.04.1
-lastUpdated: 2026-04-15
+version: 2026.12.1
+lastUpdated: 2026-12-23
 ---
 
 # Privacy Policy
@@ -22,15 +22,16 @@ If you have questions about this policy or wish to exercise your data rights, co
 
 We collect only what is strictly necessary to deliver recommendation intelligence, enforce fair-use quotas, and process payments:
 
-| Category                    | Specific Data                                                             | Purpose                                                               | Retention Period                                                                                                                                  |
-| :-------------------------- | :------------------------------------------------------------------------ | :-------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Account Identity**        | Email address, display name, profile avatar                               | Account sign-in, authentication, transactional receipts               | Retained until account deletion is requested and completed (30-day grace period).                                                                 |
-| **Regional Context**        | Selected region, currency hint, country code                              | Present localized pricing, retailer availability, and specs           | Stored in cookie and profile until account deletion.                                                                                              |
-| **Quota & Abuse Telemetry** | Salted cryptographic device ID hash, salted /24 or /48 IP subnet hash     | Enforce 2 free daily queries, prevent automated bot abuse             | 14 days for daily usage counters; 90 days for query leases.                                                                                       |
-| **Conversations & Queries** | User query text, prompt transcripts, grounded AI responses                | Delivering the recommendation service, session history across devices | Up to 12 months for account history, or until deleted by user via "Clear History" or Account Deletion.                                            |
-| **Financial Records**       | Order IDs, credit ledger entries, subscription status, billing timestamps | Statutory accounting, taxation compliance, dispute resolution         | Retained for legal statutory periods (typically 6–7 years), pseudonymized upon account deletion.                                                  |
-| **Payment Credentials**     | Credit card numbers, CVV, billing address                                 | Processing transactions                                               | **Never collected or stored by RECSY.** Handled entirely by our PCI-DSS Level 1 certified payment processor (Stripe).                             |
-| **BYOK API Keys**           | Third-party AI provider API keys                                          | Custom model execution                                                | **Never transmitted or stored on RECSY servers.** Stored exclusively in your browser's local storage and sent per query directly to the provider. |
+| Category                    | Specific Data                                                                     | Purpose                                                               | Retention Period                                                                                                                                  |
+| :-------------------------- | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Account Identity**        | Email address, display name, profile avatar                                       | Account sign-in, authentication, transactional receipts               | Retained until account deletion is requested and completed (30-day grace period).                                                                 |
+| **Regional Context**        | Selected region, currency hint, country code                                      | Present localized pricing, retailer availability, and specs           | Stored in cookie and profile until account deletion.                                                                                              |
+| **Quota & Abuse Telemetry** | Salted cryptographic device ID hash, salted /24 or /48 IP subnet hash             | Enforce 2 free daily queries, prevent automated bot abuse             | 14 days for daily usage counters; 90 days for query leases.                                                                                       |
+| **Conversations & Queries** | User query text, prompt transcripts, AI responses, your ratings                   | Delivering the recommendation service, session history across devices | Up to 12 months for account history, or until deleted by user via "Clear History" or Account Deletion.                                            |
+| **Diagnostic Traces**       | Model name, token counts, timing and error codes for each AI call. No query text. | Reliability, cost control and debugging                               | Up to 12 months.                                                                                                                                  |
+| **Financial Records**       | Order IDs, credit ledger entries, subscription status, billing timestamps         | Statutory accounting, taxation compliance, dispute resolution         | Retained for legal statutory periods (typically 6–7 years), pseudonymized upon account deletion.                                                  |
+| **Payment Credentials**     | Credit card numbers, CVV, billing address                                         | Processing transactions                                               | **Never collected or stored by RECSY.** Handled entirely by our PCI-DSS Level 1 certified payment processor (Stripe).                             |
+| **BYOK API Keys**           | Third-party AI provider API keys                                                  | Custom model execution                                                | **Never transmitted or stored on RECSY servers.** Stored exclusively in your browser's local storage and sent per query directly to the provider. |
 
 ---
 
@@ -69,7 +70,9 @@ Under the General Data Protection Regulation (GDPR), California Consumer Privacy
 
 - **Access & Portability:** Request a full JSON export of all personal data held about you via `POST /api/account/export` or your Account Dashboard.
 - **Erasure ("Right to be Forgotten"):** Initiate complete account deletion via `POST /api/account/delete`. Upon request, all profile records, recommendation sessions, and chat logs are queued for permanent deletion after a 30-day cooling-off period.
+- **Share Links:** If you share a recommendation, anyone with the link sees the ranked phones and review excerpts, not your messages. Links expire after 90 days, and you can remove them earlier.
 - **History Deletion:** Clear conversational query history independently at any time without deleting your account.
+- **Quality Review:** We may read a sample of questions and answers to find mistakes. A question kept for testing the Service is stripped of emails, links, handles and long numbers, and is stored apart from your account. Deleting your history removes it from the review queue; copies already anonymized for testing are kept.
 
 ---
 

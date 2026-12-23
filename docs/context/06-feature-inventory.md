@@ -50,3 +50,16 @@
 | Internal Pipeline Observatory              | ✓      | 7     | Dashboard at `/internal/pipeline` with live metrics, replays, and walkthrough (gated by `INTERNAL_DASHBOARD_ENABLED`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 > **Backlog check (2026-05-15).** PWA/SEO/OG, eval job, and compare/seed polish remain as in [ADR 0010](../adr/0010-pwa-seo-analytics-compare.md). [ADR 0011](../adr/0011-phone-qa-scope-images-home-ask-trace.md) / [ADR 0012](../adr/0012-recommender-refine-rank-ui-and-empty-corpus-honesty.md) / [ADR 0013](../adr/0013-recommender-summary-context-tie-honesty-settings.md) document the Q&A scope, refine, and tie/no-data/settings work. Still **planned**: offline PWA, per-route OG, broader `image_url` backfill, scorecard ingestion seed shortcut for dev, discover-time candidate logging in DB. **Shipped this week:** tiered ingest cron alignment, `scorecard:auto` hardening, **ingestion resumability + audit telemetry** ([§13](./13-ingestion-pipeline.md#13-ingestion-pipeline-mcp-style-adapters), [§22](../CURRENT_STATE.md#section-map)).
+
+### Plan 35 user and agent features (2026-12)
+
+| Feature                                            | Status                                 | Where                                          |
+| -------------------------------------------------- | -------------------------------------- | ---------------------------------------------- |
+| Rate an answer or a pick                           | Built; needs migration 0025 applied    | `src/components/feedback/`, `/api/feedback`    |
+| Share a recommendation by link                     | Built                                  | `/api/share`, `/s/[token]`                     |
+| "Why not this phone?"                              | Built                                  | `src/services/recommender/why-not.ts`          |
+| Removable budget, must-have and deal-breaker chips | Built                                  | `ConstraintChips.tsx`, `/api/recommend/rerank` |
+| "Couldn't confirm" and "couldn't verify" markers   | Built                                  | recommend results, phone chat                  |
+| Source age and sponsorship on citations            | Built                                  | `CitationPopover.tsx`                          |
+| "Sources disagree"                                 | Audit script only, not in the UI       | `pnpm sources:audit conflicts`                 |
+| Remote MCP server                                  | Built, off until `MCP_API_KEYS` is set | [docs/mcp.md](../mcp.md)                       |

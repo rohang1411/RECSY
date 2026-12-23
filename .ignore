@@ -1,0 +1,3 @@
+# Read by ripgrep and similar search tools. Keeps reference-only trees out of code search.
+legacy/
+design/

@@ -69,4 +69,5 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || '__METERING_MAINTENANCE_PLACEHOLDER__' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || '__METERING_MAINTENANCE_PLACEHOLDER__' }}
-        run: pnpm exec tsx scripts/db-prune.ts
+        # Retention deletes are irreversible, so they stay off until the repository variable is set to 'true'.
+        run: pnpm exec tsx scripts/db-prune.ts ${{ vars.RETENTION_PRUNE_ENABLED == 'true' && '--retention' || '' }}

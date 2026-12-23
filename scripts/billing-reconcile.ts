@@ -7,14 +7,14 @@
  * Usage:
  *   pnpm billing:reconcile
  */
-import { reconcileBilling } from '../src/services/billing/reconcile';
+import { runBillingReconcileJob } from '../src/services/ops/billing-job';
 import { logger } from '../src/services/logger';
 
 const log = logger.child({ script: 'billing-reconcile' });
 
 async function main(): Promise<void> {
   log.info('starting billing reconciliation sweep');
-  const result = await reconcileBilling();
+  const result = await runBillingReconcileJob();
 
   log.info(result, 'billing reconciliation finished');
 

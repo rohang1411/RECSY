@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { CitationChip } from './CitationChip';
+import { sourceAge } from './CitationPopover';
 import type { ResolvedCitation } from '@/services/chat/citations';
 
 const mockCitation: ResolvedCitation = {
@@ -35,5 +36,19 @@ describe('CitationChip', () => {
     render(<CitationChip citation={unsafeCitation} label="2" />);
     const span = screen.getByText('2');
     expect(span.tagName).toBe('SPAN');
+  });
+});
+
+describe('sourceAge', () => {
+  const now = new Date('2026-06-15T00:00:00Z');
+
+  it('flags only sources more than a year old', () => {
+    expect(sourceAge('2025-05-01T00:00:00Z', now)).toEqual({ label: 'May 2025', old: true });
+    expect(sourceAge('2025-07-01T00:00:00Z', now)).toEqual({ label: 'Jul 2025', old: false });
+  });
+
+  it('shows nothing for a missing or unreadable date', () => {
+    expect(sourceAge(undefined, now)).toBeNull();
+    expect(sourceAge('not a date', now)).toBeNull();
   });
 });

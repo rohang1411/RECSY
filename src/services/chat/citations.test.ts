@@ -112,4 +112,16 @@ describe('citations', () => {
     expect(resolved[0]?.sponsored).toBe(true);
     expect(resolved[1]?.sponsored).toBeUndefined();
   });
+
+  it('carries the publication date only when the source has one', () => {
+    const b = '00000000-0000-0000-0000-000000000002';
+    const dated = stubChunk(sampleId);
+    const chunks = [
+      { ...dated, source: { ...dated.source, publishedAt: new Date('2025-03-04T00:00:00Z') } },
+      stubChunk(b),
+    ];
+    const resolved = resolveCitations(`[c:${sampleId}] [c:${b}]`, chunks);
+    expect(resolved[0]?.publishedAt).toBe('2025-03-04T00:00:00.000Z');
+    expect(resolved[1]?.publishedAt).toBeUndefined();
+  });
 });

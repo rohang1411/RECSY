@@ -711,6 +711,41 @@ export const chatQueries = pgTable(
   ],
 );
 
+/** Feedback on one Q&A answer (Plan 35 WP-43). */
+export const chatFeedback = pgTable(
+  'chat_feedback',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    queryId: uuid('query_id')
+      .notNull()
+      .references(() => chatQueries.id, { onDelete: 'cascade' }),
+    rating: text('rating').notNull(),
+    reason: text('reason'),
+    sentence: text('sentence'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('chat_feedback_query_uniq').on(t.queryId)],
+);
+
+/** Cases picked for human review (Plan 35 WP-16). References only; rows go when the source row goes. */
+export const evalReviewQueue = pgTable(
+  'eval_review_queue',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    queryId: uuid('query_id').references(() => chatQueries.id, { onDelete: 'cascade' }),
+    turnId: uuid('turn_id').references(() => recommendationTurns.id, { onDelete: 'cascade' }),
+    stratum: text('stratum').notNull(),
+    verdict: text('verdict'),
+    tag: text('tag'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('eval_review_queue_query_uniq').on(t.queryId),
+    uniqueIndex('eval_review_queue_turn_uniq').on(t.turnId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // LLM response cache — critical for zero-budget operation.
 // ---------------------------------------------------------------------------
@@ -1283,6 +1318,23 @@ export const rateLimits = pgTable(
     count: integer('count').notNull().default(1),
   },
   (t) => [uniqueIndex('rate_limits_key_window_uniq').on(t.key, t.windowStart)],
+);
+
+// ---------------------------------------------------------------------------
+// Scheduled job heartbeat (Plan 35 WP-35). One row per finished run.
+// ---------------------------------------------------------------------------
+
+export const jobRuns = pgTable(
+  'job_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    jobKey: text('job_key').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }).notNull().defaultNow(),
+    ok: boolean('ok').notNull(),
+    detail: jsonb('detail').notNull().default({}),
+  },
+  (t) => [index('job_runs_key_finished_idx').on(t.jobKey, t.finishedAt)],
 );
 
 // ---------------------------------------------------------------------------

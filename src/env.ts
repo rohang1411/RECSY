@@ -127,6 +127,11 @@ export const env = createEnv({
      * When true, full-text search tries a salient-term OR query before the legacy AND query (Plan 35 WP-21).
      * Default off until the retrieval harness shows it helps.
      */
+    /**
+     * `strict_order` sets pgvector's `hnsw.iterative_scan` for vector searches so a phone-filtered search returns the
+     * rows asked for (Plan 35 WP-33). Needs pgvector 0.8.0 or later; run `pnpm vector:plan-check` first. Default off.
+     */
+    PGVECTOR_ITERATIVE_SCAN: z.enum(['off', 'strict_order']).default('off'),
     RETRIEVAL_FTS_REWRITE: z
       .string()
       .default('false')
@@ -192,9 +197,16 @@ export const env = createEnv({
       .default('false')
       .transform((v) => v.toLowerCase() === 'true'),
     BILLING_ALLOWLIST_EMAILS: z.string().optional(),
+    // Plan 35 WP-40: the model cites sources as [c:1] instead of the full chunk ID. Off until quality is compared.
+    CHAT_SHORT_CITATION_IDS: z
+      .string()
+      .default('false')
+      .transform((v) => v.toLowerCase() === 'true'),
     BILLING_PROVIDER: z.enum(['stripe', 'fake']).default('stripe'),
     STRIPE_MODE: z.enum(['test', 'live']).optional(),
     STRIPE_SECRET_KEY: z.string().optional(),
+    /** `commercial` only when the hosting plan allows selling; a live Stripe key is refused otherwise. */
+    DEPLOY_TIER: z.enum(['hobby', 'commercial']).optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     STRIPE_API_VERSION: z.string().default('2024-12-18.acacia'),
     STRIPE_AUTOMATIC_TAX: z
@@ -217,6 +229,16 @@ export const env = createEnv({
     USER_RATE_ASK_PER_MIN: z.coerce.number().int().min(1).default(20),
     PERF_FLAGS_DEFAULT_JSON: z.string().optional(),
     REVALIDATE_SECRET: z.string().min(32).optional(),
+    /** Bearer token pg_cron presents to `/api/internal/jobs` (Plan 35 WP-35). Unset disables the route. */
+    CRON_SECRET: z.string().min(32).optional(),
+    /** Private folder outside the repository for `pnpm db:backup` (Plan 35 WP-36). */
+    BACKUP_DIR: z.string().optional(),
+    /** Scratch database for `pnpm db:restore`. Never the app database. */
+    RESTORE_DATABASE_URL: z.string().optional(),
+    /** Comma-separated keys (32+ characters each) for the remote MCP server at `/api/mcp`. Unset disables it. */
+    MCP_API_KEYS: z.string().optional(),
+    /** Model-calling MCP tool calls allowed per key per day (Plan 35 WP-41). */
+    MCP_LLM_CALLS_PER_DAY: z.coerce.number().int().min(0).default(100),
   },
 
   /**
@@ -301,6 +323,7 @@ export const env = createEnv({
     REDDIT_CLIENT_ID: process.env.REDDIT_CLIENT_ID,
     REDDIT_CLIENT_SECRET: process.env.REDDIT_CLIENT_SECRET,
     RETRIEVAL_LLM_RERANK: process.env.RETRIEVAL_LLM_RERANK ?? 'false',
+    PGVECTOR_ITERATIVE_SCAN: process.env.PGVECTOR_ITERATIVE_SCAN ?? 'off',
     RETRIEVAL_FTS_REWRITE: process.env.RETRIEVAL_FTS_REWRITE ?? 'false',
     ANSWER_SUPPORT_CHECK: process.env.ANSWER_SUPPORT_CHECK ?? 'false',
     INTERNAL_DASHBOARD_ENABLED: process.env.INTERNAL_DASHBOARD_ENABLED ?? 'false',
@@ -351,9 +374,11 @@ export const env = createEnv({
     TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
     BILLING_ENABLED: process.env.BILLING_ENABLED ?? 'false',
     BILLING_ALLOWLIST_EMAILS: process.env.BILLING_ALLOWLIST_EMAILS,
+    CHAT_SHORT_CITATION_IDS: process.env.CHAT_SHORT_CITATION_IDS ?? 'false',
     BILLING_PROVIDER: process.env.BILLING_PROVIDER ?? 'stripe',
     STRIPE_MODE: process.env.STRIPE_MODE,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    DEPLOY_TIER: process.env.DEPLOY_TIER || undefined,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     STRIPE_API_VERSION: process.env.STRIPE_API_VERSION ?? '2024-12-18.acacia',
     STRIPE_AUTOMATIC_TAX: process.env.STRIPE_AUTOMATIC_TAX ?? 'false',
@@ -370,6 +395,11 @@ export const env = createEnv({
     USER_RATE_ASK_PER_MIN: process.env.USER_RATE_ASK_PER_MIN ?? '20',
     PERF_FLAGS_DEFAULT_JSON: process.env.PERF_FLAGS_DEFAULT_JSON,
     REVALIDATE_SECRET: process.env.REVALIDATE_SECRET,
+    CRON_SECRET: process.env.CRON_SECRET,
+    BACKUP_DIR: process.env.BACKUP_DIR,
+    RESTORE_DATABASE_URL: process.env.RESTORE_DATABASE_URL,
+    MCP_API_KEYS: process.env.MCP_API_KEYS,
+    MCP_LLM_CALLS_PER_DAY: process.env.MCP_LLM_CALLS_PER_DAY,
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
     NEXT_PUBLIC_SUPPORT_EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@recsy.com',
   },

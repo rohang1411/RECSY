@@ -83,7 +83,7 @@ export type RecommendPipelineResult =
       readonly usage?: { readonly tokensIn: number; readonly tokensOut: number };
     };
 
-function buildDefaultAspectWeights(
+export function buildDefaultAspectWeights(
   dbRows: readonly AspectDefinitionRow[],
 ): Map<AspectName, number> {
   const latest = latestAspectDefinitionsByAspect(dbRows);

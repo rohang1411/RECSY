@@ -75,9 +75,12 @@ export default function HomePage() {
               href={flow.href}
               className="group bg-background hover:bg-surface-container relative min-h-72 overflow-hidden p-6 transition-colors duration-150"
             >
-              <p className="font-display text-primary/10 text-[96px] leading-none font-extrabold tracking-normal">
-                {flow.n}
-              </p>
+              {/* Decorative: the step number is also written out below. */}
+              <p
+                aria-hidden
+                data-n={flow.n}
+                className="font-display text-primary/10 text-[96px] leading-none font-extrabold tracking-normal before:content-[attr(data-n)]"
+              />
               <div className="absolute inset-x-6 bottom-6">
                 <p className="meta-label mb-3">Step {flow.n}</p>
                 <h2 className="font-display text-primary text-3xl font-bold tracking-normal uppercase">

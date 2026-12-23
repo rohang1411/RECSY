@@ -22,15 +22,9 @@ Postgres with pgvector, Gemini via `src/services/llm`, Vitest, Playwright. Packa
 | Migrations                | `pnpm db:generate`, `pnpm db:migrate`, then `pnpm db:smoke` |
 | Retrieval eval (live key) | `pnpm eval:retrieval`                                       |
 
-Area test commands (run these while iterating, then the full suite once before a PR):
-
-- Retrieval: `pnpm vitest run src/services/retrieval`
-- Chat and Q&A: `pnpm vitest run src/services/chat`
-- Recommender: `pnpm vitest run src/services/recommender`
-- Ingestion: `pnpm vitest run src/services/ingest`
-- Scorecard: `pnpm vitest run src/services/scorecard`
-- Eval: `pnpm vitest run src/services/eval`
-- Security and launch checks: `pnpm vitest run test/security`
+Area test commands (run these while iterating, then the full suite once before a PR): `pnpm test:retrieval`,
+`test:chat`, `test:recommender`, `test:ingest`, `test:scorecard`, `test:eval`, `test:security`. Those six services also
+have a `README.md` in `src/services/<area>/`.
 
 ## Non-obvious rules (each one has bitten this project)
 
@@ -87,7 +81,7 @@ Area test commands (run these while iterating, then the full suite once before a
 - `docs/RECSY_V2_PROJECT_CONTEXT.md` is only an index stub now. Do not add content to it.
 - Update only the doc that owns the facts you changed. Append a change-log entry to the current quarter's log file.
 - Decisions: `docs/adr/`. Plans: `docs/ImplementationPlans/`. Audit and findings: `docs/Reports/`.
-- Plan 35 (`docs/ImplementationPlans/35. …`) is the current quality and evals plan. Its owner decisions D1 to D8 are the owner's to make.
+- Plan 35 (`docs/ImplementationPlans/35. …`) is built. What is left needs the owner: see `docs/context/25-pending-tasks.md`.
 
 ## Working style
 

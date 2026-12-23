@@ -13,6 +13,8 @@ export interface ReconcileResult {
   readonly syncedSubscriptions: number;
   readonly abandonedOrdersMarkedFailed: number;
   readonly redrivenEvents: number;
+  /** Provider sweeps (checkouts, subscriptions) or event redrives that threw; the run healed only part. */
+  readonly failures: number;
 }
 
 /**
@@ -30,6 +32,7 @@ export async function reconcileBilling(
   let syncedSubscriptions = 0;
   let abandonedOrdersMarkedFailed = 0;
   let redrivenEvents = 0;
+  let failures = 0;
 
   // 1. Re-drive failed or stuck inbox events older than 2 minutes
   const stuckEvents = await db.execute<{
@@ -65,6 +68,7 @@ export async function reconcileBilling(
         WHERE id = ${row.id}::uuid;
       `);
     } catch (err) {
+      failures++;
       log.warn({ err, eventId: row.id }, 'failed to redrive billing event');
     }
   }
@@ -90,6 +94,7 @@ export async function reconcileBilling(
       }
     }
   } catch (err) {
+    failures++;
     log.error({ err }, 'error during checkouts reconciliation sweep');
   }
 
@@ -114,6 +119,7 @@ export async function reconcileBilling(
       }
     }
   } catch (err) {
+    failures++;
     log.error({ err }, 'error during subscriptions reconciliation sweep');
   }
 
@@ -137,5 +143,6 @@ export async function reconcileBilling(
     syncedSubscriptions,
     abandonedOrdersMarkedFailed,
     redrivenEvents,
+    failures,
   };
 }

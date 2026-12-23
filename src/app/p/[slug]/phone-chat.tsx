@@ -23,6 +23,7 @@ import {
 } from '@/lib/client-settings';
 import { readNdjson } from '@/lib/ndjson';
 import { markUnverified } from '@/lib/unverified';
+import { AnswerFeedback } from '@/components/feedback/AnswerFeedback';
 import type { ResolvedCitation } from '@/services/chat/citations';
 import type { QuotaSnapshotLite } from '@/services/metering/types';
 
@@ -36,6 +37,7 @@ type StreamEvent =
   | { type: 'delta'; text: string }
   | {
       type: 'done';
+      queryId?: string;
       citations: ResolvedCitation[];
       usage: { tokensIn: number; tokensOut: number };
       model: string;
@@ -116,6 +118,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
   const [answer, setAnswer] = useState('');
   const [citations, setCitations] = useState<ResolvedCitation[]>([]);
   const [unverified, setUnverified] = useState<string[]>([]);
+  const [queryId, setQueryId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [statusStage, setStatusStage] = useState<'retrieving' | 'generating' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +148,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
     setAnswer('');
     setCitations([]);
     setUnverified([]);
+    setQueryId(null);
     setMeta(null);
     quotaStore.setPipFlash('pulse');
 
@@ -208,6 +212,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
             setStatusStage(null);
             setCitations(evt.citations);
             setUnverified(evt.unverifiedSentences ?? []);
+            setQueryId(evt.queryId ?? null);
             setMeta({
               retrievalMs: evt.retrievalMs,
               model: evt.model,
@@ -329,6 +334,7 @@ export function PhoneChat({ phoneSlug }: { phoneSlug: string }) {
           <article className="border-outline-variant border-t p-5">
             <p className="meta-label text-primary mb-4">Answer</p>
             <AnswerBody text={answer} citations={citations} unverified={unverified} />
+            {queryId && !busy ? <AnswerFeedback key={queryId} queryId={queryId} /> : null}
             {meta?.retrievalMs != null ? (
               <p className="text-muted-foreground mt-5 font-mono text-xs">
                 Retrieved in {Math.round(meta.retrievalMs)} ms

@@ -11,6 +11,7 @@ import {
   checkPlatformCap,
   checkQuotaMode,
   checkAnonIpSpike,
+  checkJobHeartbeats,
   evaluateAllAlertRules,
 } from './alert-rules';
 
@@ -172,6 +173,25 @@ describe('Operations Alert Rules (WP-19)', () => {
     expect(resOk.fired).toBe(false);
   });
 
+  it('checkJobHeartbeats warns on a missed job and stays quiet without the table', async () => {
+    const now = new Date('2026-01-01T12:00:00Z');
+    const late = {
+      execute: vi
+        .fn()
+        .mockResolvedValue([
+          { job_key: 'billing-reconcile', last_success_at: '2026-01-01T09:00:00Z' },
+        ]),
+    };
+    const fired = await checkJobHeartbeats(late as unknown as AppQueryDb, now);
+    expect(fired.fired).toBe(true);
+    expect(fired.summary).toContain('billing-reconcile');
+
+    const noTable = { execute: vi.fn().mockRejectedValue(new Error('no table')) };
+    const quiet = await checkJobHeartbeats(noTable as unknown as AppQueryDb, now);
+    expect(quiet.fired).toBe(false);
+    expect(quiet.severity).toBe('info');
+  });
+
   it('evaluateAllAlertRules bundles and runs all active checks', async () => {
     const mockDb = {
       execute: vi.fn().mockResolvedValue([{ count: 0, cap: 5000, used: 100 }]),
@@ -181,7 +201,8 @@ describe('Operations Alert Rules (WP-19)', () => {
       isProduction: true,
       launchActive: true,
     });
-    expect(results).toHaveLength(10);
+    // Nine SQL rules, the job heartbeat and the quota mode rule.
+    expect(results).toHaveLength(12);
     expect(results.every((r) => !r.fired)).toBe(true);
   });
 });
