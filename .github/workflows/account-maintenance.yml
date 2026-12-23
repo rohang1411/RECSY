@@ -61,3 +61,17 @@ jobs:
           SKIP_ENV_VALIDATION: 'true'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || '__ACCOUNT_MAINTENANCE_PLACEHOLDER__' }}
         run: pnpm exec tsx scripts/account-maintenance.ts
+
+      - name: Send price-drop and new-review alerts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_PROVIDER_API_KEY: ${{ secrets.EMAIL_PROVIDER_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://recsy-pi.vercel.app' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || '__ACCOUNT_MAINTENANCE_PLACEHOLDER__' }}
+          NODE_ENV: production
+          SKIP_ENV_VALIDATION: 'true'
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || '__ACCOUNT_MAINTENANCE_PLACEHOLDER__' }}
+        run: pnpm alerts:send

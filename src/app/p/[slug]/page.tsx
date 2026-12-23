@@ -6,6 +6,7 @@ import { PhoneSpecSummary } from '@/components/phone/PhoneSpecSummary';
 import { ScorecardSection } from '@/components/phone/ScorecardSection';
 import { getPhonePageData } from '@/services/cache/public-data';
 
+import { PhoneAlertButton } from './phone-alert-button';
 import { PhoneChat } from './phone-chat';
 
 export const revalidate = 600;
@@ -46,6 +47,7 @@ export default async function PhonePage({ params }: PageProps) {
         />
       ) : null}
       <ScorecardSection phoneId={phone.id} />
+      <PhoneAlertButton phoneSlug={phone.slug} />
       <PhoneChat phoneSlug={phone.slug} />
     </div>
   );

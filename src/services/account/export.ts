@@ -79,12 +79,41 @@ export interface UserExportData {
     currentPeriodEnd: string;
     cancelAtPeriodEnd: boolean;
   }>;
+  followedPhones?: Array<{ slug: string; countryCode: string; since: string }>;
   usageSummary: Array<{
     date: string;
     freeUsed: number;
     totalUsed: number;
     byokUsed: number;
   }>;
+}
+
+/** Phones followed for alerts. Empty before migration 0027 is applied. */
+async function followedPhones(
+  db: AppQueryDb,
+  userId: string,
+): Promise<NonNullable<UserExportData['followedPhones']>> {
+  try {
+    const rows = await db.execute<{
+      slug: string;
+      country_code: string;
+      created_at: Date | string;
+    }>(
+      sql`
+        SELECT p.slug, a.country_code, a.created_at
+          FROM phone_alerts a JOIN phones p ON p.id = a.phone_id
+         WHERE a.user_id = ${userId}::uuid;
+      `,
+    );
+    return Array.from(rows ?? [], (r) => ({
+      slug: r.slug,
+      countryCode: r.country_code,
+      since: new Date(r.created_at).toISOString(),
+    }));
+  } catch (err) {
+    logger.warn({ err }, 'followed phones unavailable for export');
+    return [];
+  }
 }
 
 /**
@@ -381,5 +410,6 @@ export async function exportUserData(db: AppQueryDb, userId: string): Promise<Us
     orders,
     subscription,
     usageSummary,
+    followedPhones: await followedPhones(db, userId),
   };
 }

@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import { AppError } from '@/lib/errors';
 import type { AppQueryDb } from '@/services/db/client';
 import { getUserProfile } from '@/services/auth/profile';
+import { isMissingTable } from '@/services/alerts/missing-table';
 import { getEmailDriver } from '@/services/email/driver';
 import {
   renderDeletionRequestedEmail,
@@ -110,6 +111,15 @@ export async function cancelDeletion(
   return { status: 'active' };
 }
 
+/** Skipped, not failed, before migration 0027 is applied. */
+async function deletePhoneAlerts(db: AppQueryDb, userId: string): Promise<void> {
+  try {
+    await db.execute(sql`DELETE FROM phone_alerts WHERE user_id = ${userId}::uuid;`);
+  } catch (err) {
+    if (!isMissingTable(err)) throw err;
+  }
+}
+
 export async function executeDeletion(
   db: AppQueryDb,
   userId: string,
@@ -136,6 +146,8 @@ export async function executeDeletion(
   await db.execute(sql`
     DELETE FROM billing_customers WHERE user_id = ${userId}::uuid;
   `);
+
+  await deletePhoneAlerts(db, userId);
 
   await db.execute(sql`
     DELETE FROM user_profiles WHERE id = ${userId}::uuid;

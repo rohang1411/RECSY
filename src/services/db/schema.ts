@@ -1949,3 +1949,21 @@ export const systemHealthLedger = pgTable(
   },
   (t) => [index('system_health_ledger_key_idx').on(t.auditKey)],
 );
+
+/** Opt-in price-drop and new-review alerts (migration 0027, Plan 35 WP-43). */
+export const phoneAlerts = pgTable(
+  'phone_alerts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull(),
+    phoneId: uuid('phone_id')
+      .notNull()
+      .references(() => phones.id, { onDelete: 'cascade' }),
+    countryCode: text('country_code').notNull(),
+    lastPrice: numeric('last_price', { precision: 12, scale: 2 }),
+    lastCurrency: text('last_currency'),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('phone_alerts_user_phone_uniq').on(t.userId, t.phoneId)],
+);
