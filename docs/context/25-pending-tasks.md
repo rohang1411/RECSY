@@ -4,30 +4,28 @@
 
 ### Plan 35: built, waiting on the owner (2026-12-23)
 
-The code is merged. None of these can be done from an agent session.
+The code is merged. These need the owner.
 
 | Action                                                            | Command or place                                                                                                                                           |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Apply migrations 0021 to 0026                                     | the manual `db-migrate.yml` workflow (`pnpm db:setup`), then `pnpm db:smoke`                                                                               |
+| Apply migration 0027 (price and review alerts)                    | the manual `db-migrate.yml` workflow, then `pnpm db:smoke`                                                                                                 |
+| Turn on alert emails                                              | set `EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` in Vercel and as GitHub variables and secret                                                  |
+| Grade the gold set and the preference sheet                       | `pnpm eval:gold review report`, `pnpm eval:recommender prefs report`                                                                                       |
+| Run the harnesses not yet run                                     | `pnpm eval:answers`, `eval:scorecard`, `eval:simulator` (they use much of the daily Gemini allowance)                                                      |
 | Turn on database-scheduled jobs                                   | set `CRON_SECRET`, deploy, store the Vault secrets, run `drizzle/scheduler.sql`                                                                            |
-| Open the online review page                                       | set `INTERNAL_EVAL_TOKEN`, then `/internal/eval/review`; `pnpm eval:online sample` and `export`                                                            |
+| Open the internal review pages                                    | set `INTERNAL_DASHBOARD_ENABLED` and `INTERNAL_EVAL_TOKEN`, then `/internal/eval/review` and `/internal/catalog`                                           |
 | Decide whether exported real questions may go to free model tiers | D2 and D8 pull in different directions                                                                                                                     |
 | Back up and prune                                                 | set `BACKUP_DIR`, schedule `pnpm db:backup`, drill `pnpm db:restore`, then `pnpm db:prune --dry-run` and the repository variable `RETENTION_PRUNE_ENABLED` |
-| Build and grade the gold set                                      | copy the seed files to `$EVAL_PRIVATE_DIR/work/wp10/`, then `pnpm eval:gold pool`, `label --judge=groq`, `label --judge=nim`, `review build`               |
-| Run the harnesses                                                 | `pnpm eval:retrieval:v3`, `eval:answers`, `eval:recommender`, `eval:scorecard`, `eval:simulator`, `eval:tuning`, `eval:mcp`                                |
 | Then decide the flags                                             | `CHAT_SHORT_CITATION_IDS`, the LLM reranker, `PGVECTOR_ITERATIVE_SCAN` (`pnpm vector:plan-check`)                                                          |
-| Re-embed and audit stored sources                                 | `pnpm ingest:reembed --dry-run`, `pnpm sources:audit` (dry runs first), `pnpm catalog:coverage`                                                            |
+| Re-embed and review the source audits                             | `pnpm ingest:reembed`; read the dry-run output of `data-maintenance.yml` before any `pnpm sources:audit <check> --apply`                                   |
 | Pin the model                                                     | probe with `pnpm eval:quota`, set `LLM_BALANCED_MODEL` and `LLM_ALLOW_PREVIEW_MODELS=false`; replace the deprecated Gemini 2.5 Pro id                      |
 | Load test a preview                                               | `pnpm load:ask`                                                                                                                                            |
-| Turn on price and review alerts                                   | apply migration 0027; set `EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` in Vercel and as GitHub variables and secret                            |
 | Turn on the MCP server                                            | set `MCP_API_KEYS`, see [docs/mcp.md](../mcp.md)                                                                                                           |
 | Publish the benchmark                                             | `pnpm eval:gold publish`, choose a licence, publish the folder                                                                                             |
 | Legacy signing key                                                | treat `legacy/android/app/key.jks` as exposed: it is in a public repository                                                                                |
 
-**Deferred:** baseline snapshot of production (WP-00); nuggets and pairwise preferences in the gold set; OAuth for MCP;
-Batch API, extraction cascade and answer cache (WP-40); "sources disagree" in the UI; non-English handling and
-alerts for anonymous visitors (signed-in alerts are built); the rest of the paid-launch gate (WP-02) and WP-44; measuring agent efficiency (WP-55).
-Recommendation funnel counts (`budgetEligibleCount`) ignore live exchange rates.
+**Not built:** baseline snapshot of production (WP-00); OAuth for MCP; alerts for anonymous visitors; the rest of
+the paid-launch gate (WP-02) and WP-44; measuring agent efficiency (WP-55); Batch API (not offered on the free tier).
 
 ### Backlog - Simulation Studio (decision D5 and D3, 2026-12-05)
 
@@ -84,12 +82,12 @@ Gemini-enabled Wikipedia/GSMArena enrichment can promote only when
 | Local licensed media caching (needs a licence decision and storage) | Cache only license-approved assets to Supabase Storage, keep remote-only fallback for unknown rights, and prune orphaned media                           | Medium     |
 | Hot-launch workflow dispatch (optional; needs a new token)          | Optionally dispatch `ingest-on-new-phone.yml` for newly promoted hot launches behind an env flag; current promotion already sets `next_ingest_at = NULL` | Medium     |
 
-### P3 — Product backlog
+### P3 — Not built, on purpose
 
-| Item                            | Notes                                                                                                                             |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `image_url` backfill            | ~30 phones missing; needs `spec-embed:backfill --with-images` or manual CSV import                                                |
-| Candidate logging in DB         | Log recommender candidates to a `recommendation_events` table for future calibration                                              |
-| Gemini Pro tie-break            | When `scoresTied` and the Pro model is available, use it to break ties with a reasoning summary                                   |
-| Score calibration               | z-score or price-bracket normalization on aspect scores; prevents budget and flagship phones from sharing the same absolute scale |
-| `discover`-time candidate dedup | Cross-adapter dedup at `discover` time to avoid ingesting the same YouTube video via both channel-feed and direct-search paths    |
+| Item                 | Why                                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Gemini Pro tie-break | Adds a model call to tied results and spends quota; ties are already shown as ties                                   |
+| Score calibration    | Shrinkage toward a prior already exists; price-bracket scaling changes rankings and needs human labels to be checked |
+
+Closed on 2026-12-23: every active phone in a copy of production data had an image, `recommendation_turns` already
+stores candidates and picks, and discovery already drops repeated URLs.
