@@ -72,6 +72,7 @@ Under the General Data Protection Regulation (GDPR), California Consumer Privacy
 - **Erasure ("Right to be Forgotten"):** Initiate complete account deletion via `POST /api/account/delete`. Upon request, all profile records, recommendation sessions, and chat logs are queued for permanent deletion after a 30-day cooling-off period.
 - **Share Links:** If you share a recommendation, anyone with the link sees the ranked phones and review excerpts, not your messages. Links expire after 90 days, and you can remove them earlier.
 - **History Deletion:** Clear conversational query history independently at any time without deleting your account.
+- **Quality Review:** We may read a sample of questions and answers to find mistakes. A question kept for testing the Service is stripped of emails, links, handles and long numbers, and is stored apart from your account. Deleting your history removes it from the review queue; copies already anonymized for testing are kept.
 
 ---
 

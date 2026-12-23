@@ -727,6 +727,25 @@ export const chatFeedback = pgTable(
   (t) => [uniqueIndex('chat_feedback_query_uniq').on(t.queryId)],
 );
 
+/** Cases picked for human review (Plan 35 WP-16). References only; rows go when the source row goes. */
+export const evalReviewQueue = pgTable(
+  'eval_review_queue',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    queryId: uuid('query_id').references(() => chatQueries.id, { onDelete: 'cascade' }),
+    turnId: uuid('turn_id').references(() => recommendationTurns.id, { onDelete: 'cascade' }),
+    stratum: text('stratum').notNull(),
+    verdict: text('verdict'),
+    tag: text('tag'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('eval_review_queue_query_uniq').on(t.queryId),
+    uniqueIndex('eval_review_queue_turn_uniq').on(t.turnId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // LLM response cache — critical for zero-budget operation.
 // ---------------------------------------------------------------------------

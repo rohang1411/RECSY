@@ -7,6 +7,7 @@
  */
 import { sql } from 'drizzle-orm';
 import type { AppQueryDb } from '@/services/db/client';
+import { findDrift, readDriftWindows } from '@/services/eval/online/drift';
 
 import { missedJobs, readJobHeartbeats } from './jobs';
 
@@ -306,6 +307,29 @@ export async function checkJobHeartbeats(
   }
 }
 
+export async function checkEvalDrift(db: AppQueryDb): Promise<AlertResult> {
+  try {
+    const { recent, baseline } = await readDriftWindows(db);
+    const drifted = findDrift(recent, baseline);
+    return {
+      key: 'eval_drift',
+      fired: drifted.length > 0,
+      severity: 'warn',
+      summary: drifted.length
+        ? `Q&A traffic moved against the previous four weeks: ${drifted.join(', ')}`
+        : 'No Q&A drift detected',
+      details: { drifted },
+    };
+  } catch {
+    return {
+      key: 'eval_drift',
+      fired: false,
+      severity: 'info',
+      summary: 'Drift check unavailable (is migration 0025 applied?)',
+    };
+  }
+}
+
 /**
  * Evaluates all SQL-driven alert rules against the active database.
  */
@@ -329,6 +353,7 @@ export async function evaluateAllAlertRules(
     await checkPlatformCap(db, envOpts?.defaultCap),
     await checkAnonIpSpike(db),
     await checkJobHeartbeats(db),
+    await checkEvalDrift(db),
   ];
 
   if (envOpts?.quotaMode) {
