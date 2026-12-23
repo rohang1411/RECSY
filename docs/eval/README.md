@@ -139,6 +139,10 @@ All steps run locally with `pnpm eval:gold` and keep private data under `$EVAL_P
 
 The judges are Groq `openai/gpt-oss-120b` and NVIDIA `nvidia/nemotron-3-ultra-550b-a55b`, a different family from the Gemini generator. Their pacing is set under the limits measured with `pnpm eval:quota`. None of this has labeled real data yet, so no label quality figure exists.
 
+## Publishing the benchmark (Plan 35 WP-42)
+
+`pnpm eval:gold publish --version=<built version>` writes "RECSY-PhoneQA v1" to `$EVAL_PRIVATE_DIR/publish/`: the authored `dev` questions, their graded labels, and for each passage a source link with an excerpt of at most 40 words (`--excerpt-words`). Reddit passages carry the link only. The `test` split, questions from user logs and passages without a known source are left out, and the command stops if a test question has leaked into the repository. It needs the eval database for the source links. Nothing is copied into this repository: read the output, choose a licence, then publish it. Nuggets are not part of v1.
+
 ## Retrieval harness v3 (Plan 35 WP-11)
 
 `pnpm eval:retrieval:v3` scores the real retrievers against the graded qrels of the private dataset `gold-v3` (built by `pnpm eval:gold build`). It needs the eval database from `.env.local` and writes per-unit scores to `$EVAL_PRIVATE_DIR/work/wp11/runs/`. A unit is one (query, phone) pair.
