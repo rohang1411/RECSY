@@ -301,3 +301,14 @@ Vector search is filtered to one phone (`WHERE c.phone_id = ...`). With an HNSW 
 - **Check your database:** `pnpm vector:plan-check [--k=30] [--phones=40]` (read-only, needs `DATABASE_URL`, no LLM). It prints the pgvector version, `hnsw.ef_search`, how many probed phones got fewer rows than `min(k, chunks)` from the production query and from the same query with iterative scan on, each one's recall against an exact search, whether the plan used the HNSW index, the database size and the biggest tables. The probe uses a chunk of a different phone as the query vector, which is the case where the filter removes most candidates. It is a count on your database, not a quality metric.
 - **The setting:** `PGVECTOR_ITERATIVE_SCAN=strict_order` makes the retriever set `hnsw.iterative_scan` for the length of each vector query's transaction. It is off by default because it needs pgvector 0.8.0 or later and a check first. Only `strict_order` is offered: `relaxed_order` can return rows out of order, which would break the ordered LIMIT.
 - **Tier decision:** compare the printed database size with your Supabase plan's limit and the usage page's egress. Nothing here picks a tier.
+
+## Online eval loop (Plan 35 WP-16)
+
+Live traffic feeds a human review queue. No step calls a model.
+
+- **Sample.** Schedule the `recsy-eval-sample` job in `drizzle/scheduler.sql`, or run `pnpm eval:online sample [days]`. It queues a few cases per stratum: wrong-spec reports, thumbs down, abstentions despite similar evidence, unsupported claims, dismissed picks, and random answered, abstained and recommended cases.
+- **Review.** Open `/internal/eval/review`, enter the eval access token, and mark each case good, bad or skip with an optional failure tag.
+- **Promote.** `pnpm eval:online export` writes reviewed questions, scrubbed of emails, links, handles and numbers, to `$EVAL_PRIVATE_DIR/work/wp16/`. Read them before using them, add the keepers to the `dev` split, and never to `test`. They come from real users, so decide before sending them to a free model tier that trains on inputs.
+- **Deletion.** The queue stores references only, so clearing history or deleting an account removes the queued cases. Files already exported are anonymized copies and are not removed.
+- **Drift.** The `eval_drift` alert compares the last week's abstention, unsupported-claim, thumbs-down and non-Latin question rates with the four weeks before. The limits in `drift.ts` are starting choices. Query category mix and judge scores are not tracked, because no category or online judge exists.
+- **Changes.** `eval-triggers.json` records hashes of prompts, ranking constants, judges and default models. When one changes, `pnpm test` fails until you run the matching evals and then `pnpm eval:triggers --write`.

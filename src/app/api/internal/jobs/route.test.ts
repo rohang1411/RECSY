@@ -11,6 +11,7 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   env: {} as Record<string, unknown>,
   reconcile: vi.fn(),
+  sample: vi.fn(),
 }));
 
 vi.mock('@/env', () => ({ env: mocks.env }));
@@ -19,6 +20,7 @@ vi.mock('@/services/ops/alert-webhook', () => ({ postAlertWebhook: vi.fn() }));
 vi.mock('@/services/db/client', () => ({ getDb: () => ({}) }));
 vi.mock('@/services/ops/billing-job', () => ({ runBillingReconcileJob: mocks.reconcile }));
 vi.mock('@/services/ops/alert-rules', () => ({ evaluateAllAlertRules: vi.fn(async () => []) }));
+vi.mock('@/services/eval/online/review-queue', () => ({ sampleForReview: mocks.sample }));
 
 import { POST } from './route';
 
@@ -58,6 +60,13 @@ describe('POST /api/internal/jobs', () => {
     const res = await call('billing-reconcile', `Bearer ${SECRET}`);
     await expect(res.json()).resolves.toEqual({ skipped: 'billing_disabled' });
     expect(mocks.reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues review cases for the sampling job', async () => {
+    mocks.sample.mockResolvedValue({ answered: 2 });
+    const res = await call('eval-sample', `Bearer ${SECRET}`);
+    await expect(res.json()).resolves.toEqual({ answered: 2 });
+    expect(mocks.sample).toHaveBeenCalledTimes(1);
   });
 
   it('answers 404 for an unknown job', async () => {

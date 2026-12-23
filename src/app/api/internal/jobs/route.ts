@@ -1,7 +1,7 @@
 /**
  * POST /api/internal/jobs?job=<key>: run a scheduled job on demand (Plan 35 WP-35).
  *
- * Contents: `billing-reconcile` and `ops-alerts`, for Supabase pg_cron (see `drizzle/scheduler.sql`).
+ * Contents: `billing-reconcile`, `ops-alerts` and `eval-sample`, for Supabase pg_cron (see `drizzle/scheduler.sql`).
  *
  * Notes: authorised by `Authorization: Bearer <CRON_SECRET>`, compared in constant time; without `CRON_SECRET`
  * the route answers 503. The job is a query parameter so no resource id appears in the path. Metering maintenance is not here: pg_cron calls its SQL function directly.
@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 
 import { env } from '@/env';
 import { getDb } from '@/services/db/client';
+import { sampleForReview } from '@/services/eval/online/review-queue';
 import { logger } from '@/services/logger';
 import { evaluateAllAlertRules } from '@/services/ops/alert-rules';
 import { postAlertWebhook } from '@/services/ops/alert-webhook';
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const job = request.nextUrl.searchParams.get('job') ?? '';
   try {
     if (job === 'ops-alerts') return NextResponse.json(await opsAlerts());
+    if (job === 'eval-sample') return NextResponse.json(await sampleForReview(getDb()));
     if (job === 'billing-reconcile') {
       if (!env.BILLING_ENABLED) return NextResponse.json({ skipped: 'billing_disabled' });
       return NextResponse.json(await runBillingReconcileJob());

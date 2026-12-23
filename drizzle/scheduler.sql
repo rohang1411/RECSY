@@ -59,3 +59,20 @@ SELECT cron.schedule(
   );
   $$
 );
+
+-- Pick cases from the last day for review at /internal/eval/review (Plan 35 WP-16). No model calls.
+SELECT cron.schedule(
+  'recsy-eval-sample',
+  '15 2 * * *',
+  $$
+  SELECT net.http_post(
+    url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'recsy_app_url')
+      || '/api/internal/jobs?job=eval-sample',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'recsy_cron_secret')
+    ),
+    timeout_milliseconds := 30000
+  );
+  $$
+);

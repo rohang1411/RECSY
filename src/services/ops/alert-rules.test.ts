@@ -202,7 +202,7 @@ describe('Operations Alert Rules (WP-19)', () => {
       launchActive: true,
     });
     // Nine SQL rules, the job heartbeat and the quota mode rule.
-    expect(results).toHaveLength(11);
+    expect(results).toHaveLength(12);
     expect(results.every((r) => !r.fired)).toBe(true);
   });
 });
