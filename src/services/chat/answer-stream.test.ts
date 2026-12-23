@@ -88,6 +88,38 @@ describe('runPhoneQnaStream', () => {
     }
   });
 
+  it('asks the cache with the same prompt for the same question typed differently', async () => {
+    const retriever = createMockRetriever([
+      createMockChunk('00000000-0000-0000-0000-000000000001'),
+    ]);
+    const asked: ChatInput[] = [];
+    const llm = {
+      name: 'test-llm',
+      chat: vi.fn(),
+      chatStream: vi.fn(),
+      structured: vi.fn(),
+      lookupChat: vi.fn(async (input: ChatInput) => {
+        asked.push(input);
+        return { text: 'Fine.', usage: { tokensIn: 1, tokensOut: 1 }, model: 'm', cached: true };
+      }),
+    };
+
+    for (const query of ['How is  the battery?', '  how is the BATTERY ', 'How is the camera?']) {
+      for await (const ev of runPhoneQnaStream({
+        phoneId: 'p-1',
+        query,
+        retriever,
+        llm,
+        log: dummyLogger,
+      })) {
+        void ev;
+      }
+    }
+
+    expect(asked[1]!.messages).toEqual(asked[0]!.messages);
+    expect(asked[2]!.messages).not.toEqual(asked[0]!.messages);
+  });
+
   it('serves from cache on lookupChat hit without invoking chatStream', async () => {
     const chunkId = '00000000-0000-0000-0000-000000000001';
     const retriever = createMockRetriever([createMockChunk(chunkId)]);
