@@ -35,4 +35,9 @@ describe('creator profile seeds', () => {
       expect(seed.externalId).toMatch(/^UC[a-zA-Z0-9_-]{20,}$/);
     }
   });
+
+  it('records the channel name each YouTube feed must carry', () => {
+    const unnamed = CREATOR_SEEDS.filter((s) => s.platform === 'youtube' && !s.feedAuthor);
+    expect(unnamed.map((s) => s.handle)).toEqual([]);
+  });
 });

@@ -14,11 +14,20 @@
 import type { PhoneSpec } from '@/features/phones/schema';
 
 /**
- * Turns the wikitext templates that carry numbers into plain text ("{{val|5000|u=mAh}}" is "5000 mAh"). Without
+ * Turns the wikitext templates that carry numbers or dates into plain text ("{{val|5000|u=mAh}}" is "5000 mAh"). Without
  * this the value is lost with the template.
  */
 export function renderWikiValues(value: string): string {
   return value
+    .replace(
+      /\{\{\s*(?:start|release)[ _-]?date(?:[ _]and[ _]age)?\s*\|([^{}]*)\}\}/gi,
+      (match, args: string) => {
+        const [year, month, day] = args.split('|').filter((part) => /^\s*\d+\s*$/.test(part));
+        return year && month && day
+          ? `${year.trim()}-${month.trim().padStart(2, '0')}-${day.trim().padStart(2, '0')}`
+          : match;
+      },
+    )
     .replace(/&nbsp;|\{\{\s*nbsp\s*\}\}/gi, ' ')
     .replace(/\{\{\s*f\/\s*\}\}/gi, 'f/')
     .replace(/\{\{\s*val\s*\|\s*([\d.,]+)\s*\|\s*u(?:l)?\s*=\s*([^|{}]+)[^{}]*\}\}/gi, '$1 $2')

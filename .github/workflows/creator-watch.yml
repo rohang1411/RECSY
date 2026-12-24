@@ -1,6 +1,6 @@
 # =============================================================================
 # RETIRED / DISABLED: Redundant with source-watch.yml (Plan 32 WP-10 / Workflow de-duplication)
-# source-watch.yml already polls all 36 verified YouTube creator channels + 10 tech publications on a 6h schedule.
+# source-watch.yml already polls every seeded YouTube channel and publication on a 6h schedule.
 # Scheduled execution is disabled to prevent duplicate crawl_queue inserts and redundant GitHub Actions runner consumption.
 # Manual trigger (workflow_dispatch) is preserved for ad-hoc recovery or Airflow backward compatibility.
 # =============================================================================

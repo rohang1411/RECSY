@@ -4,13 +4,12 @@
  *
  * Runs every 6 hours via GitHub Actions (`.github/workflows/source-watch.yml`).
  *
- * Concurrently polls:
- *   1. 36 Verified YouTube Creator RSS feeds
- *   2. 10 Curated Tech Publication Editorial RSS feeds
+ * Polls the feeds listed in the creator and domain seeds (`scripts/seed/`), which this run also writes to the
+ * database, so that a merged change to a channel or feed takes effect without a manual seeding step.
  *
  * Characteristics:
  *   - Metadata-only, zero LLM calls, zero expensive scrapers.
- *   - Fast XML parsing with error-resilient regexes.
+ *   - A feed that cannot be read is reported; the run exits 1 when that needs a person (see `assessFeeds`).
  *   - Longest-match-wins alias matching against phone_aliases.
  *   - Automatic temporal categorization (launch, long_term_6m, long_term_1y, comparison).
  *   - Pre-deduplication against `sources` and `crawl_queue`.
@@ -19,39 +18,43 @@
  * Usage:
  *   pnpm exec tsx scripts/source-watch.ts [--dry-run] [--max-candidates N]
  */
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 import { summarizeErrorChainForLogs } from '../src/lib/summarize-error';
 import { getDb } from '../src/services/db/client';
 import { describeMissingSchema, findMissingPublicSchema } from '../src/services/db/schema-guard';
+import { crawlQueue, creatorProfiles, domainProfiles, sources } from '../src/services/db/schema';
+import { stageUncatalogedPhones } from '../src/services/catalog/feed-scout';
+import { makeDbAliasLoader, matchAliases } from '../src/services/ingest';
 import {
-  catalogCandidates,
-  crawlQueue,
-  creatorProfiles,
-  domainProfiles,
-  phones,
-  sources,
-} from '../src/services/db/schema';
-import { buildCanonicalKey } from '../src/services/catalog';
-import {
-  extractCandidatePhonesFromTitle,
-  makeDbAliasLoader,
-  matchAliases,
-} from '../src/services/ingest';
+  assessFeeds,
+  fetchFeed,
+  mapWithConcurrency,
+  type FeedEntry,
+  type FeedOutcome,
+} from '../src/services/ingest/feeds';
 import { logger } from '../src/services/logger';
+import { CREATOR_SEEDS, seedCreatorProfiles } from './seed/creator-profiles';
+import { DOMAIN_SEEDS, seedDomainProfiles } from './seed/domain-profiles';
 
 interface CliArgs {
   readonly dryRun: boolean;
   readonly maxCandidates: number;
 }
 
-interface DiscoveredEntry {
+interface DiscoveredEntry extends FeedEntry {
   readonly platform: 'youtube' | 'article';
-  readonly url: string;
-  readonly title: string;
-  readonly publishedAt: Date | null;
   readonly channelOrHost: string;
-  readonly videoId?: string;
+}
+
+interface Feed {
+  readonly name: string;
+  readonly kind: 'youtube' | 'editorial';
+  readonly url: string;
+  readonly expectedAuthor?: string;
+  /** Set for channels, whose `last_polled_at` records the last successful read. */
+  readonly channelId?: string;
+  readonly lastPolledAt?: Date | null;
 }
 
 function parseArgs(argv: readonly string[]): CliArgs {
@@ -68,92 +71,6 @@ function parseArgs(argv: readonly string[]): CliArgs {
     }
   }
   return args;
-}
-
-export async function pollYouTubeRss(
-  channelId: string,
-  handle: string,
-): Promise<DiscoveredEntry[]> {
-  const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return [];
-    const xml = await res.text();
-    const entries: DiscoveredEntry[] = [];
-    const entryRx = /<entry>([\s\S]*?)<\/entry>/gi;
-    let m: RegExpExecArray | null;
-    while ((m = entryRx.exec(xml)) != null) {
-      const block = m[1]!;
-      const vidMatch = /<yt:videoId>(.*?)<\/yt:videoId>/i.exec(block);
-      const titleMatch = /<title>(.*?)<\/title>/i.exec(block);
-      const pubMatch = /<published>(.*?)<\/published>/i.exec(block);
-      if (vidMatch && titleMatch) {
-        entries.push({
-          platform: 'youtube',
-          url: `https://www.youtube.com/watch?v=${vidMatch[1]!.trim()}`,
-          videoId: vidMatch[1]!.trim(),
-          title: titleMatch[1]!
-            .replace(/&amp;/g, '&')
-            .replace(/&quot;/g, '"')
-            .trim(),
-          publishedAt: pubMatch ? new Date(pubMatch[1]!.trim()) : null,
-          channelOrHost: handle,
-        });
-      }
-    }
-    return entries;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-export async function pollEditorialRss(feedUrl: string, host: string): Promise<DiscoveredEntry[]> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
-  try {
-    const res = await fetch(feedUrl, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'RECSYBot/1.0 (+https://recsy.app/bot; editorial review aggregator)',
-        Accept: 'application/rss+xml, application/atom+xml, text/xml',
-      },
-    });
-    if (!res.ok) return [];
-    const xml = await res.text();
-    const entries: DiscoveredEntry[] = [];
-    const itemRx = /<(?:item|entry)>([\s\S]*?)<\/(?:item|entry)>/gi;
-    let m: RegExpExecArray | null;
-    while ((m = itemRx.exec(xml)) != null) {
-      const block = m[1]!;
-      const linkMatch = /<link(?: rel="alternate")?(?: href="([^"]+)"|>(.*?)<\/link>)/i.exec(block);
-      const titleMatch = /<title(?:[^>]*)>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?<\/title>/i.exec(block);
-      const pubMatch =
-        /<(?:pubDate|published|updated)>(.*?)<\/(?:pubDate|published|updated)>/i.exec(block);
-      const url = (linkMatch?.[1] || linkMatch?.[2])?.trim();
-      const title = titleMatch?.[1]
-        ?.replace(/&amp;/g, '&')
-        .replace(/<!\[CDATA\[|\]\]>/g, '')
-        .trim();
-      if (url && title && url.startsWith('http')) {
-        entries.push({
-          platform: 'article',
-          url,
-          title,
-          publishedAt: pubMatch ? new Date(pubMatch[1]!.trim()) : null,
-          channelOrHost: host,
-        });
-      }
-    }
-    return entries;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 function classifyTemporalCategory(
@@ -203,6 +120,7 @@ async function main(): Promise<void> {
 
   const missing = await findMissingPublicSchema(db, [
     { table: 'phones' },
+    { table: 'catalog_candidates' },
     { table: 'phone_aliases' },
     { table: 'creator_profiles' },
     { table: 'domain_profiles' },
@@ -219,39 +137,69 @@ async function main(): Promise<void> {
 
   log.info('Polite source-watch starting across YouTube creators & tech publications...');
 
-  // 1. Fetch active creator and domain profiles
+  // 1. The seeds are the list of feeds. The database keeps their state, and can disable one.
+  if (!args.dryRun) {
+    await seedCreatorProfiles(db);
+    await seedDomainProfiles(db);
+  }
   const creatorRows = await db
     .select({
       externalId: creatorProfiles.externalId,
-      handle: creatorProfiles.handle,
-      platform: creatorProfiles.platform,
+      status: creatorProfiles.status,
+      lastPolledAt: creatorProfiles.lastPolledAt,
     })
     .from(creatorProfiles)
-    .where(eq(creatorProfiles.status, 'active'));
-
+    .where(eq(creatorProfiles.platform, 'youtube'));
   const domainRows = await db
-    .select({ host: domainProfiles.host, rssFeedUrl: domainProfiles.rssFeedUrl })
-    .from(domainProfiles)
-    .where(eq(domainProfiles.status, 'active'));
+    .select({ host: domainProfiles.host, status: domainProfiles.status })
+    .from(domainProfiles);
+  const channelState = new Map(creatorRows.map((row) => [row.externalId, row]));
+  const disabledHosts = new Set(
+    domainRows.filter((row) => row.status === 'disabled').map((row) => row.host),
+  );
 
-  // 2. Concurrently poll all RSS feeds
-  const pollTasks: Array<Promise<DiscoveredEntry[]>> = [];
-  for (const c of creatorRows) {
-    if (c.platform === 'youtube') {
-      pollTasks.push(pollYouTubeRss(c.externalId, c.handle));
-    }
+  const feeds: Feed[] = [];
+  for (const seed of CREATOR_SEEDS) {
+    const state = channelState.get(seed.externalId);
+    if (seed.platform !== 'youtube' || seed.status === 'disabled') continue;
+    if (state?.status === 'disabled') continue;
+    feeds.push({
+      name: seed.handle,
+      kind: 'youtube',
+      url: `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(seed.externalId)}`,
+      expectedAuthor: seed.feedAuthor,
+      channelId: seed.externalId,
+      lastPolledAt: state?.lastPolledAt,
+    });
   }
-  for (const d of domainRows) {
-    if (d.rssFeedUrl) {
-      pollTasks.push(pollEditorialRss(d.rssFeedUrl, d.host));
-    }
+  for (const seed of DOMAIN_SEEDS) {
+    if (!seed.rssFeedUrl || seed.status === 'disabled' || disabledHosts.has(seed.host)) continue;
+    feeds.push({ name: seed.host, kind: 'editorial', url: seed.rssFeedUrl });
   }
 
-  const results = await Promise.allSettled(pollTasks);
-  const discovered: DiscoveredEntry[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') discovered.push(...r.value);
-  }
+  // 2. Poll them, a few at a time.
+  const outcomes: (FeedOutcome & { readonly feed: Feed })[] = await mapWithConcurrency(
+    feeds,
+    6,
+    async (feed) => ({
+      feed,
+      name: feed.name,
+      kind: feed.kind,
+      lastPolledAt: feed.lastPolledAt,
+      result: await fetchFeed(feed),
+    }),
+  );
+  const discovered: DiscoveredEntry[] = outcomes.flatMap(({ feed, result }) =>
+    result.ok
+      ? result.entries.map((entry) => ({
+          ...entry,
+          platform: feed.kind === 'youtube' ? ('youtube' as const) : ('article' as const),
+          channelOrHost: feed.name,
+        }))
+      : [],
+  );
+  const health = assessFeeds(outcomes);
+  if (health.failed.length > 0) log.warn({ failed: health.failed }, 'Some feeds could not be read');
 
   log.info({ totalEntriesScanned: discovered.length }, 'RSS feeds successfully harvested');
 
@@ -337,101 +285,22 @@ async function main(): Promise<void> {
     }
   }
 
-  // 5. Autonomous Discovery Scout for uncataloged new phones (preserves creator-watch scout)
+  // 5. Stage phones the channels talk about that the catalog does not have.
   let stagedNewCandidates = 0;
   try {
-    const existingPhones = await db
-      .select({ slug: phones.slug, canonicalKey: phones.canonicalKey })
-      .from(phones)
-      .where(sql`${phones.status} in ('active', 'upcoming')`);
-    const existingSlugs = new Set(existingPhones.map((p) => p.slug));
-    const existingPhoneKeys = new Set(
-      existingPhones.map((p) => p.canonicalKey).filter((k): k is string => Boolean(k)),
+    stagedNewCandidates = await stageUncatalogedPhones(
+      db,
+      discovered
+        .filter((item) => item.platform === 'youtube')
+        .map((item) => ({
+          url: item.url,
+          videoId: item.videoId,
+          title: item.title,
+          publishedAt: item.publishedAt?.toISOString() ?? null,
+          creator: item.channelOrHost,
+        })),
+      { dryRun: args.dryRun, log: (line) => console.log(line) },
     );
-
-    const existingCandidates = await db
-      .select({
-        canonicalKey: catalogCandidates.canonicalKey,
-        stableKey: catalogCandidates.stableKey,
-      })
-      .from(catalogCandidates);
-    const candidateKeys = new Set(
-      existingCandidates.map((c) => c.canonicalKey).filter((k): k is string => Boolean(k)),
-    );
-    const stableKeys = new Set(existingCandidates.map((c) => c.stableKey));
-
-    for (const item of discovered) {
-      if (item.platform !== 'youtube') continue;
-      const found = extractCandidatePhonesFromTitle(
-        item.title,
-        item.publishedAt ? item.publishedAt.toISOString() : undefined,
-      );
-      for (const f of found) {
-        const canonicalKey = buildCanonicalKey({
-          brand: f.brand,
-          model: f.model,
-          launchDate: String(f.year),
-        });
-        const slug = `${f.brand.toLowerCase()}-${f.model.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-
-        if (existingSlugs.has(slug) || existingPhoneKeys.has(canonicalKey)) continue;
-        if (candidateKeys.has(canonicalKey)) continue;
-
-        const stableKey = `creator_watch:${canonicalKey}`;
-        if (stableKeys.has(stableKey)) continue;
-
-        if (args.dryRun) {
-          console.log(
-            `  [discovered-new-phone] ${f.brand} ${f.model} (${canonicalKey}) from ${item.channelOrHost}: ${item.title}`,
-          );
-          stagedNewCandidates++;
-          continue;
-        }
-
-        await db
-          .insert(catalogCandidates)
-          .values({
-            stableKey,
-            sourceKey: 'creator_watch',
-            sourceType: 'youtube',
-            externalId: item.videoId ?? item.url,
-            sourceUrl: item.url,
-            candidateTitle: `${f.brand} ${f.model}`,
-            rawCandidateJson: {
-              title: item.title,
-              url: item.url,
-              videoId: item.videoId,
-              publishedAt: item.publishedAt?.toISOString(),
-              creatorHandle: item.channelOrHost,
-              launchDate: `${f.year}-09-01`,
-            },
-            normalizedIdentityJson: {
-              brand: f.brand,
-              model: f.model,
-              launchDate: `${f.year}-09-01`,
-              aliases: [`${f.brand} ${f.model}`],
-            },
-            canonicalKey,
-            decision: 'pending_review',
-            status: 'discovered',
-            confidence: '0.85',
-            claimsJson: {
-              brand: f.brand,
-              model: f.model,
-              title: item.title,
-              videoUrl: item.url,
-              creatorHandle: item.channelOrHost,
-              publishedAt: item.publishedAt?.toISOString(),
-              discoveredAt: new Date().toISOString(),
-            },
-          })
-          .onConflictDoNothing();
-
-        candidateKeys.add(canonicalKey);
-        stableKeys.add(stableKey);
-        stagedNewCandidates++;
-      }
-    }
   } catch (scoutErr) {
     log.warn(
       { err: summarizeErrorChainForLogs(scoutErr) },
@@ -439,18 +308,26 @@ async function main(): Promise<void> {
     );
   }
 
-  // Update last_polled_at timestamps on creator_profiles
-  try {
+  // Only a channel that answered was polled, so that a broken one grows stale and is reported.
+  const polled = outcomes.flatMap(({ feed, result }) =>
+    result.ok && feed.channelId ? [feed.channelId] : [],
+  );
+  if (!args.dryRun && polled.length > 0) {
     await db
       .update(creatorProfiles)
       .set({ lastPolledAt: new Date() })
-      .where(eq(creatorProfiles.status, 'active'));
-  } catch {}
+      .where(inArray(creatorProfiles.externalId, polled));
+  }
 
   console.log(
-    `[source-watch] done: ${discovered.length} items scanned across 36 YT channels + 10 publications. ` +
-      `Enqueued: ${enqueuedCount}. New uncataloged phones staged: ${stagedNewCandidates}.`,
+    `[source-watch] done: ${discovered.length} items from ${outcomes.length - health.failed.length} of ` +
+      `${outcomes.length} feeds. Enqueued: ${enqueuedCount}. New uncataloged phones staged: ${stagedNewCandidates}.`,
   );
+  for (const line of health.failed) console.log(`[source-watch] feed failed: ${line}`);
+  if (health.problems.length > 0) {
+    console.error(`[source-watch] needs attention:\n  ${health.problems.join('\n  ')}`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 

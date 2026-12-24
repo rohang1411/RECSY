@@ -25,6 +25,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 
 import { getDb } from '../src/services/db/client';
+import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import { chunks, ingestRuns, phones, sources } from '../src/services/db/schema';
 import { ArticleAdapter, IngestOrchestrator } from '../src/services/ingest';
 import { getLlm } from '../src/services/llm';
@@ -89,6 +90,11 @@ async function main(): Promise<void> {
 
   const db = getDb();
   const llm = getLlm();
+  const storage = await checkStorageBudget(db);
+  if (!storage.withinBudget) {
+    console.error(storage.message);
+    process.exit(1);
+  }
   const orchestrator = new IngestOrchestrator({
     db,
     llm,

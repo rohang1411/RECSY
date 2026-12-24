@@ -95,6 +95,8 @@ const config = {
       .string()
       .default('true')
       .transform((v) => v.toLowerCase() !== 'false'),
+    /** Ingestion stops when the database reaches this size; the hosted free tier stops the app above 500. */
+    DB_SIZE_BUDGET_MB: z.coerce.number().int().positive().default(440),
     YOUTUBE_TRANSCRIPT_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
     YOUTUBE_TRANSCRIPT_EXTERNAL_MIN_GAP_MS: z.coerce.number().int().min(0).default(3000),
     YTDLP_ENABLED: z
@@ -308,6 +310,7 @@ const config = {
     LLM_CACHE_ENABLED: process.env.LLM_CACHE_ENABLED ?? 'true',
     IGNORE_ROBOTS: process.env.IGNORE_ROBOTS ?? 'false',
     YOUTUBE_TRANSCRIPT_EXTERNAL_ENABLED: process.env.YOUTUBE_TRANSCRIPT_EXTERNAL_ENABLED ?? 'true',
+    DB_SIZE_BUDGET_MB: process.env.DB_SIZE_BUDGET_MB ?? '440',
     YOUTUBE_TRANSCRIPT_TIMEOUT_MS: process.env.YOUTUBE_TRANSCRIPT_TIMEOUT_MS ?? '20000',
     YOUTUBE_TRANSCRIPT_EXTERNAL_MIN_GAP_MS:
       process.env.YOUTUBE_TRANSCRIPT_EXTERNAL_MIN_GAP_MS ?? '3000',

@@ -16,6 +16,7 @@ import {
   fetchWikitext,
   pickBestTitle,
   searchPhoneTitle,
+  infoboxReleaseDate,
 } from './wikipedia';
 
 const SPEC = {
@@ -309,6 +310,29 @@ describe('Wikipedia catalog adapter', () => {
     expect(result.diagnostics.extractionMethod).toBe('llm');
     expect(structuredMock.mock.calls[0]?.[0].messages[0].content).toContain(
       'Extract only Apple iPhone 17 Pro Max',
+    );
+  });
+});
+
+describe('infoboxReleaseDate', () => {
+  const box = (released: string) => `{{Infobox mobile phone\n| released = ${released}\n}}`;
+  const now = new Date('2026-12-24T00:00:00Z');
+
+  it('reads a start-date template and written dates, taking the earliest market', () => {
+    expect(infoboxReleaseDate(box('{{Start date and age|2026|9|19|df=y}}'), now)).toBe(
+      '2026-09-19',
+    );
+    expect(infoboxReleaseDate(box('October 3, 2026 (China)<br>19 September 2026'), now)).toBe(
+      '2026-09-19',
+    );
+  });
+
+  it('gives no date for a month alone, an expected date or a future one', () => {
+    expect(infoboxReleaseDate(box('September 2026'), now)).toBeUndefined();
+    expect(infoboxReleaseDate(box('Expected 3 January 2026'), now)).toBeUndefined();
+    expect(infoboxReleaseDate(box('{{start date|2027|1|5}}'), now)).toBeUndefined();
+    expect(infoboxReleaseDate('{{Infobox mobile phone\n| announced = 1 May 2026\n}}', now)).toBe(
+      undefined,
     );
   });
 });

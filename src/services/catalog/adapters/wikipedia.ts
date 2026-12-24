@@ -48,6 +48,8 @@ export interface WikipediaDiagnostics {
 
 export interface WikipediaFetchResult {
   readonly spec: PhoneSpec | null;
+  /** The release date the infobox states for this model, as `YYYY-MM-DD`. */
+  readonly releaseDate?: string;
   readonly diagnostics: WikipediaDiagnostics;
 }
 
@@ -377,10 +379,12 @@ export async function fetchWikipediaSpecs(
         }),
       };
     }
+    const releaseDate = infoboxReleaseDate(scoped);
     const deterministicProjection = projectPhoneSpec(deterministicInput);
     if (!sharedArticle && deterministicProjection.ok && deterministicProjection.spec) {
       return {
         spec: deterministicProjection.spec,
+        releaseDate,
         diagnostics: diagnostics({
           queriesTried: search.queriesTried,
           matchedTitle: wikitextResult.title ?? pageTitle,
@@ -422,6 +426,7 @@ export async function fetchWikipediaSpecs(
 
     return {
       spec,
+      releaseDate,
       diagnostics: diagnostics({
         queriesTried: search.queriesTried,
         matchedTitle: wikitextResult.title ?? pageTitle,
@@ -467,6 +472,52 @@ function diagnostics(input: Partial<WikipediaDiagnostics>): WikipediaDiagnostics
     llmAttempted: input.llmAttempted ?? false,
     extractionMethod: input.extractionMethod ?? 'none',
   };
+}
+
+const MONTHS = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+];
+const MONTH = `(${MONTHS.join('|')})`;
+const WRITTEN_DATE = new RegExp(
+  `(\\d{4})-(\\d{2})-(\\d{2})|${MONTH}\\s+(\\d{1,2}),?\\s+(\\d{4})|(\\d{1,2})\\s+${MONTH},?\\s+(\\d{4})`,
+  'gi',
+);
+
+/**
+ * The first day the infobox says the model was on sale. Different markets have different days; the earliest is the
+ * release. Returns nothing when the field gives no full date, or only says when the phone is expected.
+ */
+export function infoboxReleaseDate(
+  scopedInfobox: string,
+  now: Date = new Date(),
+): string | undefined {
+  const fields = parseInfoboxFields(scopedInfobox);
+  const value = renderWikiValues(pickField(fields, ['released', 'release_date']) ?? '')
+    .replace(/<ref\b[^>]*\/>|<ref\b[^>]*>[\s\S]*?<\/ref>|<!--[\s\S]*?-->/gi, ' ')
+    .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1');
+  if (/\b(?:expected|tba|tbd|upcoming)\b/i.test(value)) return undefined;
+
+  const dates: string[] = [];
+  for (const m of value.matchAll(WRITTEN_DATE)) {
+    const year = m[1] ?? m[6] ?? m[9]!;
+    const month = m[2] ?? String(MONTHS.indexOf((m[4] ?? m[8]!).toLowerCase()) + 1);
+    const day = m[3] ?? m[5] ?? m[7]!;
+    const date = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    const time = Date.parse(`${date}T00:00:00Z`);
+    if (Number.isFinite(time) && time <= now.getTime()) dates.push(date);
+  }
+  return dates.sort()[0];
 }
 
 export function parseInfoboxDeterministically(infoboxWikitext: string): CatalogSpecProjectionInput {

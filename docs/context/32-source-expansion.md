@@ -14,8 +14,21 @@ Consumer smartphone recommendations ($700 to $1,800 investments) require living,
 
 ### 32.2 Multi-Platform Scout Architecture (`source-watch.ts`)
 
-- **Concurrent Multi-Platform RSS Harvester**: Implemented `scripts/source-watch.ts` to poll 36 verified YouTube channel RSS feeds and 10 editorial publication RSS feeds concurrently.
-- **Zero Scraping Blocks & 0 LLM Calls**: Operates entirely over standard public RSS/Atom endpoints, taking ~24s for all 46 sources.
+- **Feed list**: the creator and domain seeds (`scripts/seed/creator-profiles.ts`, `domain-profiles.ts`) are the
+  source of truth. Every run writes them to `creator_profiles` and `domain_profiles`, so a merged change takes effect
+  without a manual seeding step. A row disabled by hand stays disabled.
+- **Channel identity**: each YouTube seed carries `feedAuthor`, the channel name its feed must show. Take ids from
+  the channel's own page; never write one from memory.
+- **Failures are reported** (`src/services/ingest/feeds.ts`): a non-200 answer, a page with no readable entry or
+  another channel's name is a failure. The run exits 1 for a wrong channel, a channel unread for 72 hours, a
+  publication feed that fails, or more than a quarter of feeds failing. `--dry-run` polls without writing.
+- **0 LLM calls**: only public RSS/Atom feeds are read.
+- **Storage budget**: working feeds mean more ingestion, so every ingest script first checks the database size
+  against `DB_SIZE_BUDGET_MB` (`src/services/ingest/storage-budget.ts`) and stops, failing the workflow, when it is
+  reached. `scripts/check-pipeline-health.ts` reports the size.
+- **Hosts not collected**: GSMArena is disabled in the domain seed because its licence prohibits AI inference use.
+- **New phones** (`src/services/catalog/feed-scout.ts`): a phone named in a video title and unknown to the catalog is
+  staged without a launch date. Titles about leaks, rumours or renders are ignored.
 - **Temporal Categorization**: Automatically categorizes candidate items based on title cues:
   - `launch`: First-look reviews, camera tests, launch unboxings.
   - `long_term_6m`: 3-month/6-month reviews, long-term daily driver follow-ups.
@@ -59,7 +72,7 @@ Consumer smartphone recommendations ($700 to $1,800 investments) require living,
 
 ### 32.6 CI/CD Workflow Integration (`.github/workflows/source-watch.yml`)
 
-- Runs on cron schedule `23 */6 * * *` (every 6 hours).
+- Runs on cron schedule `23 */6 * * *` (every 6 hours). A red run means a feed needs attention; the log names it.
 - Concurrency group `source-watch` with `cancel-in-progress: false`.
 - Feeds novel candidates directly into `crawl_queue`, consumed by the tiered ingestion runner (`scripts/ingest-auto.ts` / `.github/workflows/ingest-tiered.yml`).
 

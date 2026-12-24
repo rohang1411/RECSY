@@ -5,7 +5,7 @@
  * Verifies:
  * 1. Database connectivity and schema integrity.
  * 2. Canonical keys and phone identities idempotency (zero duplicates).
- * 3. YouTube creator RSS feeds reachability (all active channels return HTTP 200).
+ * 3. YouTube creator feeds (readable, and from the channel the seed names).
  * 4. Staged candidate inventory in `catalog_candidates` (tracking newly discovered devices).
  *
  * Usage:
@@ -21,7 +21,9 @@ import {
   phoneIdentities,
   phones,
 } from '../src/services/db/schema';
-import { isValidYouTubeChannelId } from '../src/services/internal/media-validator';
+import { assessFeeds, fetchFeed, mapWithConcurrency } from '../src/services/ingest/feeds';
+import { checkStorageBudget } from '../src/services/ingest/storage-budget';
+import { CREATOR_SEEDS } from './seed/creator-profiles';
 
 async function main(): Promise<void> {
   console.log('=== RECSY Pipeline & Catalog Health Audit ===\n');
@@ -74,32 +76,26 @@ async function main(): Promise<void> {
     .from(creatorProfiles)
     .where(eq(creatorProfiles.status, 'active'));
   console.log(`    Active channels: ${creators.length}`);
-  let healthyFeeds = 0;
-  for (const c of creators) {
-    if (c.platform === 'youtube') {
-      if (!isValidYouTubeChannelId(c.externalId)) {
-        console.log(`    ✗ ${c.handle} (${c.externalId}): MALFORMED CHANNEL ID`);
-        continue;
-      }
-      const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(c.externalId)}`;
-      try {
-        const res = await fetch(url, {
-          method: 'HEAD',
-          headers: { 'user-agent': 'RECSYBot/0.1 (health-check)' },
-          signal: AbortSignal.timeout(3000),
-        });
-        if (res.status === 200) {
-          healthyFeeds++;
-          console.log(`    ✓ ${c.handle} (${c.externalId}): HTTP 200 OK`);
-        } else {
-          console.log(`    ✗ ${c.handle} (${c.externalId}): HTTP ${res.status}`);
-        }
-      } catch (e) {
-        console.log(`    ✗ ${c.handle} (${c.externalId}): ${e}`);
-      }
-    }
-  }
-  console.log(`    Feed reachability: ${healthyFeeds}/${creators.length} healthy`);
+  const authors = new Map(CREATOR_SEEDS.map((seed) => [seed.externalId, seed.feedAuthor]));
+  const outcomes = await mapWithConcurrency(
+    creators.filter((c) => c.platform === 'youtube'),
+    6,
+    async (c) => ({
+      name: c.handle,
+      kind: 'youtube' as const,
+      lastPolledAt: c.lastPolledAt,
+      result: await fetchFeed({
+        url: `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(c.externalId)}`,
+        kind: 'youtube',
+        expectedAuthor: authors.get(c.externalId),
+      }),
+    }),
+  );
+  const feedHealth = assessFeeds(outcomes);
+  for (const line of feedHealth.failed) console.log(`    ✗ ${line}`);
+  console.log(
+    `    Feed reachability: ${outcomes.length - feedHealth.failed.length}/${outcomes.length} readable`,
+  );
 
   // 3. Staged Candidates in catalog_candidates
   console.log(`\n[3] Staged Candidate Queue:`);
@@ -126,9 +122,22 @@ async function main(): Promise<void> {
     );
   }
 
-  console.log('\n=== Health Audit Complete: All Subsystems Verified Healthy ===');
+  console.log(`\n[4] Storage:`);
+  const storage = await checkStorageBudget(db);
+  console.log(`    ${storage.message}`);
+
+  const problems = [
+    ...(duplicateCount > 0 ? [`${duplicateCount} duplicate phone identities`] : []),
+    ...feedHealth.problems,
+    ...(storage.withinBudget ? [] : [storage.message]),
+  ];
+  console.log(
+    problems.length === 0
+      ? '\n=== Health audit complete: no problems found by these checks ==='
+      : `\n=== Health audit found problems ===\n  ${problems.join('\n  ')}`,
+  );
   await closeDb();
-  process.exit(0);
+  process.exit(problems.length === 0 ? 0 : 1);
 }
 
 main().catch(async (err) => {
