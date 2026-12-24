@@ -149,18 +149,26 @@ interface RawHit {
  * clean "S25 Ultra review" from looking like a comparison between S25 and
  * S25 Ultra.
  */
+/**
+ * One spelling per model name: "S26+" and "S26 Plus" are the same phone, and reviews drop "5G" freely
+ * ("Galaxy A36 review" is about the Galaxy A36 5G).
+ */
+function canonicalModel(normalised: string): string {
+  return normalised.replace(/(\d[a-z]?)\+/g, '$1 plus').replace(/ 5g(?![a-z0-9])/g, '');
+}
+
 export function matchAliases(
   text: string,
   aliases: readonly AliasRow[],
   opts: MatchOptions = {},
 ): AliasMatch[] {
-  const normalised = normaliseText(text);
+  const normalised = canonicalModel(normaliseText(text));
   if (!normalised) return [];
 
   // Gather every hit (with position) for every alias.
   const hits: RawHit[] = [];
   for (const row of aliases) {
-    const normAlias = normaliseAlias(row.alias);
+    const normAlias = canonicalModel(normaliseAlias(row.alias));
     if (!normAlias) continue;
     if (!normalised.includes(normAlias)) continue;
     const re = boundaryRegex(normAlias);

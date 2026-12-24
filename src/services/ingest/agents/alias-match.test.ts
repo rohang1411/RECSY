@@ -105,4 +105,18 @@ describe('matchAliases does not take one phone for another', () => {
       'google-pixel-9-pro',
     ]);
   });
+
+  it('reads "+" and "Plus" as one spelling and lets "5G" be left out', () => {
+    const variants = [
+      rows('samsung-galaxy-s26', 'Galaxy S26'),
+      rows('samsung-galaxy-s26-plus', 'Galaxy S26+'),
+      rows('samsung-galaxy-a36-5g', 'Galaxy A36 5G'),
+    ];
+    const names = (text: string) => matchAliases(text, variants).map((m) => m.slug);
+
+    expect(names('Samsung Galaxy S26 Plus review')).toEqual(['samsung-galaxy-s26-plus']);
+    expect(names('Galaxy S26+ long term')).toEqual(['samsung-galaxy-s26-plus']);
+    expect(names('Samsung Galaxy A36 review')).toEqual(['samsung-galaxy-a36-5g']);
+    expect(names('Galaxy A36 5G review')).toEqual(['samsung-galaxy-a36-5g']);
+  });
 });
