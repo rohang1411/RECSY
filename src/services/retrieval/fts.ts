@@ -1,13 +1,13 @@
 /**
- * Full-text search retriever (Postgres tsvector + pg_trgm fallback).
+ * Full-text search retriever (Postgres tsvector).
  *
  * Responsibilities:
  *   - Convert a user query into a ranked set of chunks via
  *     `websearch_to_tsquery` against the `chunks.text_tsv` generated
  *     column (English config, GIN-indexed — see `drizzle/fts.sql`).
- *   - Fall back to `pg_trgm similarity()` when tsvector returns zero
- *     rows: handles short tokens, misspellings, and model numbers that
- *     the English stemmer mangles.
+ *   - `websearch_to_tsquery` requires every word, so a natural-language
+ *     question often matches nothing. The fallback then asks for any of the
+ *     question's salient words (`fts-query.ts`).
  *
  * Non-responsibilities:
  *   - We do not fuse with other retrievers here. That's RRF's job.
@@ -20,8 +20,8 @@
  *     pixel or samsung" and friendlier phrase syntax. We still strip
  *     control characters and cap length to 2 KB so we don't ship
  *     pathological inputs to Postgres.
- *   - For trigram fallback, we lowercase + trim. `gin_trgm_ops` handles
- *     the rest.
+ *
+ * Used by: `factory.ts` (the hybrid retriever) and the retrieval evals.
  */
 import type { Logger } from 'pino';
 import type postgres from 'postgres';
@@ -34,8 +34,6 @@ import { expandSearchQuery } from './synonyms';
 import type { RetrievalRequest, RetrievedChunk, Retriever } from './types';
 
 const MAX_QUERY_BYTES = 2048;
-/** Trigram similarity floor; rows below this contribute nothing useful. */
-const TRIGRAM_MIN_SIMILARITY = 0.2;
 
 interface FtsSearchRow {
   readonly chunk_id: string;
@@ -58,8 +56,8 @@ export interface FtsSearchDeps {
   readonly sql: postgres.Sql;
   readonly log: Logger;
   /**
-   * Plan 35 WP-21: try the salient-term OR query first (flag `RETRIEVAL_FTS_REWRITE`), then the legacy tiers.
-   * Off by default until the WP-11 harness shows it helps.
+   * Plan 35 WP-21: run the salient-term OR query first instead of only as the fallback (flag
+   * `RETRIEVAL_FTS_REWRITE`). Off by default until the WP-11 harness shows it helps.
    */
   readonly rewrite?: boolean;
 }
@@ -86,8 +84,8 @@ export class FtsSearch implements Retriever {
     return tokens;
   }
 
-  /** Tier 0 (flagged): OR of salient terms; synonyms count at a lower weight. Empty when nothing matches. */
-  private async searchRewritten(request: RetrievalRequest): Promise<readonly RetrievedChunk[]> {
+  /** OR of salient terms; synonyms count at a lower weight. Empty when nothing matches. */
+  private async searchSalientTerms(request: RetrievalRequest): Promise<readonly RetrievedChunk[]> {
     const { phoneId, query, k } = request;
     const built = buildFtsQuery(query, await this.tokensForPhone(phoneId));
     if (!built.main) return [];
@@ -135,23 +133,25 @@ export class FtsSearch implements Retriever {
         mode: 'tsquery-or',
         retriever: this.name,
       },
-      'FTS rewrite search complete',
+      'FTS salient-term search complete',
     );
-    return rows.map(rowToChunk);
+    return rows.map((r) => ({ ...rowToChunk(r), keywordMatch: 'any-word' as const }));
   }
 
   async search(request: RetrievalRequest): Promise<readonly RetrievedChunk[]> {
     const { phoneId, query, k } = request;
 
+    let salientTried = false;
     if (this.deps.rewrite) {
       try {
-        const rewritten = await this.searchRewritten(request);
+        const rewritten = await this.searchSalientTerms(request);
         if (rewritten.length > 0) return rewritten;
+        salientTried = true;
       } catch (err) {
-        // A failed rewrite must not cost the answer: fall through to the legacy tiers.
+        // A failed rewrite must not cost the answer: fall through to the all-words query.
         this.deps.log.warn(
           { phoneId, err: err instanceof Error ? err.message : String(err) },
-          'FTS rewrite failed; using legacy query',
+          'FTS rewrite failed; using the all-words query',
         );
       }
     }
@@ -204,45 +204,10 @@ export class FtsSearch implements Retriever {
       return tsvRows.map(rowToChunk);
     }
 
-    // Tier 2: pg_trgm similarity fallback. Only triggered when tsvector
-    // returned nothing — typical cause is a one-word query whose stem is
-    // too short, or a model-number collision.
-    log.debug(
-      { phoneId, query: normalised.slice(0, 64) },
-      'tsvector empty; falling back to trigram similarity',
-    );
-
-    const trgmRows = await sql<FtsSearchRow[]>`
-      SELECT c.id                              AS chunk_id,
-             c.source_id                       AS source_id,
-             c.text                            AS chunk_text,
-             similarity(c.text, ${normalised}) AS rank,
-             c.start_ts                        AS start_ts,
-             c.anchor                          AS anchor,
-             c.metadata                        AS metadata,
-             s.url                             AS src_url,
-             s.title                           AS src_title,
-             s.type                            AS src_type,
-             s.author                          AS src_author,
-             s.channel                         AS src_channel,
-             s.published_at                    AS src_published_at,
-             s.temporal_category               AS src_temporal_category
-        FROM chunks c
-        JOIN sources s ON s.id = c.source_id
-       WHERE c.phone_id = ${phoneId}
-         AND s.status   = 'active'
-         AND c.status   = 'active'
-         AND (c.text % ${normalised} OR similarity(c.text, ${normalised}) > ${TRIGRAM_MIN_SIMILARITY})
-         AND similarity(c.text, ${normalised}) > ${TRIGRAM_MIN_SIMILARITY}
-       ORDER BY rank DESC
-       LIMIT ${k}
-    `;
-
-    log.debug(
-      { phoneId, k, rows: trgmRows.length, mode: 'trigram', retriever: this.name },
-      'FTS search complete',
-    );
-    return trgmRows.map(rowToChunk);
+    // Tier 2: the all-words query matched nothing, which is the usual outcome
+    // for a full question. Ask for any of its salient words instead.
+    if (salientTried) return [];
+    return this.searchSalientTerms(request);
   }
 }
 

@@ -1,7 +1,7 @@
 /**
- * Tests for the flagged FTS rewrite path in `FtsSearch`.
+ * Tests for the salient-term OR query in `FtsSearch`.
  *
- * Contents: flag off keeps the legacy query, flag on tries the OR query first, falls back when empty or failing.
+ * Contents: it is the fallback when the all-words query finds nothing, and runs first when the rewrite flag is on.
  *
  * Notes: Plan 35 WP-21. A fake tagged-template `sql` returns canned rows and records which query ran, by a marker
  * in the SQL text. No database is opened.
@@ -44,8 +44,7 @@ function makeSql(behaviour: { rewrite?: 'rows' | 'empty' | 'throw'; legacy?: 'ro
       if (behaviour.rewrite === 'throw') throw new Error('bad tsquery');
       return behaviour.rewrite === 'rows' ? [row('rw')] : [];
     }
-    ran.push('trigram');
-    return [];
+    throw new Error('unexpected query');
   });
   return { sql: sql as unknown as postgres.Sql, ran };
 }
@@ -53,12 +52,27 @@ function makeSql(behaviour: { rewrite?: 'rows' | 'empty' | 'throw'; legacy?: 'ro
 const log = { debug: vi.fn(), warn: vi.fn() } as unknown as Logger;
 const request = { phoneId: 'p1', query: 'how is the battery life of the Pixel 9 Pro', k: 5 };
 
-describe('FtsSearch rewrite flag', () => {
-  it('uses only the legacy tiers when the flag is off', async () => {
+describe('FtsSearch queries', () => {
+  it('stops at the all-words query when it finds something', async () => {
     const { sql, ran } = makeSql({ legacy: 'rows' });
     const out = await new FtsSearch({ sql, log }).search(request);
     expect(ran).toEqual(['legacy']);
     expect(out[0]!.chunkId).toBe('lg');
+    expect(out[0]!.keywordMatch).toBeUndefined();
+  });
+
+  it('asks for any salient word when no chunk has them all, and marks those hits', async () => {
+    const { sql, ran } = makeSql({ legacy: 'empty', rewrite: 'rows' });
+    const out = await new FtsSearch({ sql, log }).search(request);
+    expect(ran).toEqual(['legacy', 'rewrite']);
+    expect(out[0]!.chunkId).toBe('rw');
+    expect(out[0]!.keywordMatch).toBe('any-word');
+  });
+
+  it('does not run the same OR query twice when the flag is on and nothing matches', async () => {
+    const { sql, ran } = makeSql({ rewrite: 'empty', legacy: 'empty' });
+    await expect(new FtsSearch({ sql, log, rewrite: true }).search(request)).resolves.toEqual([]);
+    expect(ran).toEqual(['rewrite', 'legacy']);
   });
 
   it('returns the rewritten result first when the flag is on', async () => {
@@ -68,7 +82,7 @@ describe('FtsSearch rewrite flag', () => {
     expect(out[0]!.chunkId).toBe('rw');
   });
 
-  it('falls back to the legacy query when the rewrite finds nothing or fails', async () => {
+  it('falls back to the all-words query when the rewrite finds nothing or fails', async () => {
     for (const rewrite of ['empty', 'throw'] as const) {
       const { sql, ran } = makeSql({ rewrite, legacy: 'rows' });
       const out = await new FtsSearch({ sql, log, rewrite: true }).search(request);

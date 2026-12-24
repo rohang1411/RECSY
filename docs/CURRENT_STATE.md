@@ -267,7 +267,7 @@ flowchart LR
 | -------------------- | ----------------------- | --------------- | ----------------------------------------------------- |
 | DB                   | Supabase Postgres       | 17.6            | Free tier + pgvector                                  |
 | Vector search        | pgvector (HNSW, cosine) | latest          | No extra infra                                        |
-| Text search          | `pg_trgm` + tsvector    | built-in        | Hybrid with vector                                    |
+| Text search          | tsvector                | built-in        | Hybrid with vector                                    |
 | Scheduler            | `pg_cron`               | latest          | Cache eviction, cleanup                               |
 | ORM                  | Drizzle                 | 0.45            | Type-safe, migration-first                            |
 | Auth                 | Supabase Auth           | `@supabase/ssr` | Server route handlers only; 0 client bundle SDKs      |

@@ -10,7 +10,7 @@
  *   5. HNSW vector search round-trips: insert chunk → cosine query → result.
  *   6. EXPLAIN confirms the HNSW index is used for the cosine query.
  *   7. Phase 3 FTS scaffolding: `chunks.text_tsv` generated column + the
- *      tsvector GIN and pg_trgm indexes exist.
+ *      tsvector GIN index exist.
  *
  * Cleans up its test rows on exit. Idempotent: safe to re-run.
  *
@@ -268,7 +268,7 @@ async function checkVectorRoundtrip(
 /**
  * Phase 3 acceptance: confirm the FTS scaffolding landed.
  *
- * Checks the generated column + both GIN indexes exist. A failure here
+ * Checks the generated column and its GIN index exist. A failure here
  * means `pnpm db:setup` wasn't re-run after pulling Phase 3 and
  * `drizzle/fts.sql` never executed.
  */
@@ -287,17 +287,15 @@ async function checkFtsScaffolding(client: postgres.Sql): Promise<CheckResult> {
       from pg_indexes
      where schemaname = 'public'
        and tablename = 'chunks'
-       and indexname in ('chunks_text_tsv_idx', 'chunks_text_trgm_idx')
+       and indexname = 'chunks_text_tsv_idx'
   `;
   const present = new Set(idx.map((r) => r.indexname));
   const hasTsvIdx = present.has('chunks_text_tsv_idx');
-  const hasTrgmIdx = present.has('chunks_text_trgm_idx');
 
-  const ok = hasTsvCol && hasTsvIdx && hasTrgmIdx;
+  const ok = hasTsvCol && hasTsvIdx;
   const parts: string[] = [];
   parts.push(hasTsvCol ? 'text_tsv col OK' : 'text_tsv col MISSING');
   parts.push(hasTsvIdx ? 'tsv GIN OK' : 'tsv GIN MISSING');
-  parts.push(hasTrgmIdx ? 'trgm GIN OK' : 'trgm GIN MISSING');
   return {
     name: 'fts scaffolding (Phase 3)',
     ok,
