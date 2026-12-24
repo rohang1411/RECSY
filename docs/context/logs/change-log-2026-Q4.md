@@ -3,6 +3,14 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Model gateway: an unsure answer was asked again on every key
+
+A structured answer with low confidence moved on to the next key of the same model instead of the next model, and each
+such round counted as a failure of the provider, as did a round in which quota held every key back.
+
+- An unsure answer goes to the next model once and is returned if nothing later does better.
+- Only a call that failed counts against a provider's circuit breaker.
+
 ### 2026-12-24 — Retrieval: keyword search returned nothing for most questions
 
 The all-words query needs every word of a question in one chunk, and the trigram fallback behind it compared a short
