@@ -16,6 +16,7 @@ import { getDb } from '@/services/db/client';
 import { requestLogger } from '@/services/logger';
 import { getPerfFlags, isRecommendSessionsEnabled } from '@/services/perf/flags';
 import { consumeSessionRateLimit, hashClientIp } from '@/services/rate-limit';
+import { rateLimitSubject } from '@/services/rate-limit/subject';
 import {
   listSessions,
   ownerFromIdentity,
@@ -51,12 +52,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       throw new AppError('NOT_FOUND', 'Not found', { status: 404 });
     }
 
-    const clientIp = getRequestClientIp(request);
-    const subject =
-      identity.userId ??
-      (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-        ? identity.deviceId
-        : hashClientIp(clientIp));
+    const subject = rateLimitSubject(request, identity.userId);
 
     await consumeSessionRateLimit('sessions:list', subject, db);
 
@@ -163,8 +159,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const clientIp = getRequestClientIp(request);
-    const subject =
-      identity.userId ?? (owner.kind === 'device' ? owner.deviceId : hashClientIp(clientIp));
+    const subject = rateLimitSubject(request, identity.userId);
 
     await consumeSessionRateLimit('sessions:mutate', subject, db);
 

@@ -14,13 +14,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { AppError, isAppError, publicErrorMessage } from '@/lib/errors';
-import { getRequestClientIp } from '@/lib/request-ip';
 import { readRequestJson } from '@/lib/request-json';
 import { assertSameOrigin } from '@/lib/same-origin';
 import { resolveRequestIdentity } from '@/services/auth/identity';
 import { getDb, type AppQueryDb } from '@/services/db/client';
 import { requestLogger } from '@/services/logger';
-import { consumeSessionRateLimit, hashClientIp } from '@/services/rate-limit';
+import { consumeSessionRateLimit } from '@/services/rate-limit';
+import { rateLimitSubject } from '@/services/rate-limit/subject';
 import { ownerFromIdentity, type SessionOwner } from '@/services/recommender/sessions';
 
 export const turnRefShape = {
@@ -51,11 +51,7 @@ export function turnRoute<T extends z.ZodType<{ sessionId: string; turnIndex: nu
 
       const db = getDb();
       const identity = await resolveRequestIdentity(request, { db });
-      const subject =
-        identity.userId ??
-        (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-          ? identity.deviceId
-          : hashClientIp(getRequestClientIp(request)));
+      const subject = rateLimitSubject(request, identity.userId);
       await consumeSessionRateLimit('sessions:mutate', subject, db);
 
       const body = await handle(db, ownerFromIdentity(identity), {

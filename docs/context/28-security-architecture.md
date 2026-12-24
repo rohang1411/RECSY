@@ -97,6 +97,7 @@ In October 2026, an exhaustive, defense-in-depth security audit and architecture
 - **Implemented Fix**:
   - In `src/lib/request-ip.ts`: Reordered precedence to prioritize `TRUST_PROXY_HEADER`, then `cf-connecting-ip`, then `x-vercel-forwarded-for`, followed by `x-forwarded-for` and `x-real-ip`.
   - Verified by 15 unit tests in `src/lib/request-ip.test.ts`.
+  - Amended 2026-12-24: `x-vercel-forwarded-for` now comes before `cf-connecting-ip`. The app is served by Vercel, which passes a caller's `cf-connecting-ip` through, so the old order let a caller choose its own address. Per-caller limits are keyed by account or address (`services/rate-limit/subject.ts`), never by the unsigned device cookie.
 
 #### SEC-07: Indirect Prompt Injection via Untrusted External Web & Review Corpora (OWASP LLM01)
 

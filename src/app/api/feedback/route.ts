@@ -14,7 +14,6 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { AppError, isAppError, publicErrorMessage } from '@/lib/errors';
-import { getRequestClientIp } from '@/lib/request-ip';
 import { readRequestJson } from '@/lib/request-json';
 import { assertSameOrigin } from '@/lib/same-origin';
 import { resolveRequestIdentity } from '@/services/auth/identity';
@@ -25,7 +24,8 @@ import {
   submitPickFeedback,
 } from '@/services/feedback/feedback';
 import { requestLogger } from '@/services/logger';
-import { consumeSessionRateLimit, hashClientIp } from '@/services/rate-limit';
+import { consumeSessionRateLimit } from '@/services/rate-limit';
+import { rateLimitSubject } from '@/services/rate-limit/subject';
 import { ownerFromIdentity } from '@/services/recommender/sessions';
 
 export const runtime = 'nodejs';
@@ -63,11 +63,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const db = getDb();
     const identity = await resolveRequestIdentity(request, { db });
-    const subject =
-      identity.userId ??
-      (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-        ? identity.deviceId
-        : hashClientIp(getRequestClientIp(request)));
+    const subject = rateLimitSubject(request, identity.userId);
     await consumeSessionRateLimit('sessions:mutate', subject, db);
 
     const body = parsed.data;

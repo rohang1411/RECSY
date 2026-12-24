@@ -14,13 +14,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { AppError, isAppError, publicErrorMessage } from '@/lib/errors';
-import { getRequestClientIp } from '@/lib/request-ip';
 import { readRequestJson } from '@/lib/request-json';
 import { assertSameOrigin } from '@/lib/same-origin';
 import { resolveRequestIdentity } from '@/services/auth/identity';
 import { getDb } from '@/services/db/client';
 import { requestLogger } from '@/services/logger';
-import { consumeSessionRateLimit, hashClientIp } from '@/services/rate-limit';
+import { consumeSessionRateLimit } from '@/services/rate-limit';
+import { rateLimitSubject } from '@/services/rate-limit/subject';
 import { ownerFromIdentity } from '@/services/recommender/sessions';
 import { createShare, revokeShares } from '@/services/share/shares';
 
@@ -46,11 +46,7 @@ async function handle<T>(
     if (!parsed.success) throw new AppError('VALIDATION', 'Invalid request', { status: 400 });
 
     const identity = await resolveRequestIdentity(request, { db: getDb() });
-    const subject =
-      identity.userId ??
-      (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-        ? identity.deviceId
-        : hashClientIp(getRequestClientIp(request)));
+    const subject = rateLimitSubject(request, identity.userId);
     await consumeSessionRateLimit('sessions:mutate', subject, getDb());
 
     const result = await run(parsed.data, ownerFromIdentity(identity));
