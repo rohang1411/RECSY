@@ -449,6 +449,10 @@ export class CascadeExecutor {
 
     // Streaming is best handled by Gemini or top candidate
     for (const candidate of candidates) {
+      // The caller's signal covers every candidate. Once it has fired (a deadline or a closed connection), a
+      // fallback would abort at once and be counted as a failure of a model that was never really asked.
+      if (input.signal?.aborted) break;
+
       const breaker = this.circuitBreakers.getBreaker(`${candidate.providerId}:${candidate.model}`);
       if (!breaker.canAttempt()) {
         continue;
@@ -570,8 +574,13 @@ export class CascadeExecutor {
             break;
           }
         }
-        breaker.recordFailure();
       }
+    }
+
+    if (input.signal?.aborted) {
+      throw lastError instanceof LlmError
+        ? lastError
+        : new LlmError('Stream aborted before the first token', {}, lastError);
     }
 
     // Fallback to Gemini stream
