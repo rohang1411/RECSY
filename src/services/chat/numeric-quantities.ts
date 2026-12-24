@@ -105,8 +105,8 @@ const NUMBER_RE = new RegExp(
     // not glued to a word, so "S24" and "A15" are not read as 24 and 15
     '(?<![\\w.])',
     '(?:(?<cur>[$€£₹¥])\\s?)?',
-    // 1,299.99 | 5,000 | 5000 | 6.7
-    '(?<num>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)',
+    // 1,29,999 (Indian grouping) | 1,299.99 | 5,000 | 5000 | 6.7
+    '(?<num>\\d{1,2}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)',
     '(?:\\s?(?<unit>mah|khz|mhz|ghz|hz|nits?|inch(?:es)?|mm|cm|kg|gb|tb|mb|mp|w|g|k|x(?!\\s*\\d)|years?|yrs?|hours?|hrs?|h|usd|eur|gbp|inr|jpy|dollars?)(?![a-z0-9])|\\s?(?<sym>["%]))?',
   ].join(''),
   'giu',
