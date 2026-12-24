@@ -3,6 +3,14 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Scheduled jobs read their settings as raw text
+
+`SKIP_ENV_VALIDATION=true` (every scheduled workflow) returned `process.env` unparsed. A flag set to `'false'`, or
+left at its `'false'` default, read as on, and numbers were strings. The visible case: the YouTube transcript
+spacing added `'3000'` to a timestamp as text, so the timer overflowed, fired at once and applied no spacing. The same
+jobs also kept the start of each prompt in the response cache (`LLM_CACHE_STORE_RAW` defaults to off). `src/env.ts`
+now parses every value in both modes; only the failure on a missing variable is skipped.
+
 ### 2026-12-24 — Catalog spec errors fixed at their source
 
 Many phones carried a sibling model's screen, battery or camera, estimated RAM and battery, or "no" for features no

@@ -40,6 +40,8 @@
    - Injected `SKIP_ENV_VALIDATION: 'true'` and resilient placeholders for non-essential services in backend scripts.
    - Updated execution commands to use direct `pnpm exec tsx scripts/<script>.ts`.
    - _Why it is the best solution_: Prevents workflow failure noise on missing optional secrets and unblocks isolated maintenance jobs from irrelevant schema checks.
+   - `SKIP_ENV_VALIDATION` only means a missing variable does not stop the job. Each value that is present, and each
+     default, is still parsed in `src/env.ts`, so flags are booleans and limits are numbers in every job.
 
 3. **Exact Schema & Enum Alignment**:
    - Corrected `alert-rules.ts` to query `total_used` and check `settle_reason = 'ANON_IP_CAP'`.
