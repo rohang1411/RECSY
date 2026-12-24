@@ -37,7 +37,7 @@ import type { UserByokConfig } from '@/services/llm/keys/byok-parser';
 import type { HybridRetriever } from '@/services/retrieval/retriever';
 import type { RetrievalOptions, RetrievalResult } from '@/services/retrieval/types';
 
-import { resolveCitations, validateCitationTags } from './citations';
+import { resolveCitations, validateCitationTags, normalizeCitationTags } from './citations';
 import { expandShortIds } from './short-citation-ids';
 import type { ResolvedCitation } from './citations';
 import { evaluateRetrievalConfidence } from './crag-gate';
@@ -390,7 +390,7 @@ export async function runPhoneQna(input: PhoneQnaInput): Promise<PhoneQnaResult>
           retrieval.chunks.map((c) => c.chunkId),
         )
       : raw;
-  let text = expand(answer.text);
+  let text = normalizeCitationTags(expand(answer.text));
 
   let validated = validateCitationTags(text, allowed);
   if (!validated.ok) {
@@ -409,7 +409,7 @@ export async function runPhoneQna(input: PhoneQnaInput): Promise<PhoneQnaResult>
     answer = timer ? await timer.time('generate', runRetryGeneration) : await runRetryGeneration();
     generationCalls.push(answer);
     ({ usage, model } = answer);
-    text = expand(answer.text);
+    text = normalizeCitationTags(expand(answer.text));
     validated = validateCitationTags(text, allowed);
   }
 

@@ -93,3 +93,17 @@ describe('findUnsupportedQuantities regression cases (Plan 35 N-08)', () => {
     expect(bad.map((b) => b.raw)).toEqual(['200W']);
   });
 });
+
+describe('dimensions written with "x"', () => {
+  it('does not read a dimension separator as a zoom factor', () => {
+    expect(
+      findUnsupportedQuantities('147.0 x 70.6 x 7.6mm', 'It measures 147 by 70.6 by 7.6mm.'),
+    ).toEqual([]);
+  });
+
+  it('still reads a zoom factor', () => {
+    expect(findUnsupportedQuantities('10x zoom', '5x optical zoom').map((q) => q.unit)).toEqual([
+      'x',
+    ]);
+  });
+});

@@ -1,4 +1,4 @@
-import { ByokError, LlmError, mapByokError } from '@/lib/errors';
+import { ByokError, LlmError, LlmTimeoutError, mapByokError } from '@/lib/errors';
 import { logger } from '@/services/logger';
 import type {
   ChatDelta,
@@ -26,6 +26,17 @@ const log = logger.child({ component: 'llm-cascade-executor' });
  */
 function isRateLimit(err: unknown): boolean {
   return err instanceof LlmError && (err.status === 429 || err.context.status === 429);
+}
+
+/**
+ * True when the caller gave up for a reason of its own, such as the reader closing the page. That says nothing
+ * about the provider, so it must not count against its circuit breaker. A deadline does count: the provider
+ * was too slow.
+ */
+function cancelledByCaller(signal: AbortSignal | undefined): boolean {
+  if (!signal?.aborted) return false;
+  const reason = signal.reason as { name?: string } | undefined;
+  return !(reason instanceof LlmTimeoutError || reason?.name === 'TimeoutError');
 }
 
 export class CascadeExecutor {
@@ -168,6 +179,8 @@ export class CascadeExecutor {
     let lastError: unknown;
 
     for (let i = 0; i < candidates.length; i++) {
+      // Nothing can answer an aborted request: every later call fails at once and would blame its provider.
+      if (input.signal?.aborted) break;
       const candidate = candidates[i]!;
       const breaker = this.circuitBreakers.getBreaker(candidate.providerId);
       if (!breaker.canAttempt()) continue;
@@ -215,7 +228,7 @@ export class CascadeExecutor {
           if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted('gemini', selectedKeyIndex);
           }
-          breaker.recordFailure();
+          if (!cancelledByCaller(input.signal)) breaker.recordFailure();
           log.warn(
             { err, candidate: candidate.model },
             'Gemini candidate failed, escalating to next in cascade',
@@ -271,11 +284,12 @@ export class CascadeExecutor {
           break; // Hard model/payload error, advance to next candidate in cascade
         }
       }
-      breaker.recordFailure();
+      if (!cancelledByCaller(input.signal)) breaker.recordFailure();
     }
 
     // Ultimate fallback: execute with baseline Gemini
     try {
+      input.signal?.throwIfAborted();
       return await this.geminiProvider.chat(input);
     } catch {
       throw lastError instanceof LlmError
@@ -299,6 +313,8 @@ export class CascadeExecutor {
     let lastError: unknown;
 
     for (let i = 0; i < candidates.length; i++) {
+      // Nothing can answer an aborted request: every later call fails at once and would blame its provider.
+      if (input.signal?.aborted) break;
       const candidate = candidates[i]!;
       const breaker = this.circuitBreakers.getBreaker(candidate.providerId);
       if (!breaker.canAttempt()) continue;
@@ -346,7 +362,7 @@ export class CascadeExecutor {
           if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted('gemini', selectedKeyIndex);
           }
-          breaker.recordFailure();
+          if (!cancelledByCaller(input.signal)) breaker.recordFailure();
           log.warn(
             { err, candidate: candidate.model },
             'Gemini structured failed in cascade, trying next candidate',
@@ -419,11 +435,12 @@ export class CascadeExecutor {
           break; // Hard schema/model error; advance to next candidate in cascade
         }
       }
-      breaker.recordFailure();
+      if (!cancelledByCaller(input.signal)) breaker.recordFailure();
     }
 
     // Ultimate fallback: execute with baseline Gemini
     try {
+      input.signal?.throwIfAborted();
       return await this.geminiProvider.structured(input);
     } catch {
       throw lastError instanceof LlmError
@@ -449,6 +466,10 @@ export class CascadeExecutor {
 
     // Streaming is best handled by Gemini or top candidate
     for (const candidate of candidates) {
+      // The caller's signal covers every candidate. Once it has fired (a deadline or a closed connection), a
+      // fallback would abort at once and be counted as a failure of a model that was never really asked.
+      if (input.signal?.aborted) break;
+
       const breaker = this.circuitBreakers.getBreaker(`${candidate.providerId}:${candidate.model}`);
       if (!breaker.canAttempt()) {
         continue;
@@ -498,7 +519,7 @@ export class CascadeExecutor {
           if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted('gemini', selectedKeyIndex);
           }
-          breaker.recordFailure();
+          if (!cancelledByCaller(input.signal)) breaker.recordFailure();
           if (yieldedAny) {
             throw err;
           }
@@ -549,7 +570,7 @@ export class CascadeExecutor {
             return;
           } catch (err) {
             lastError = err;
-            breaker.recordFailure();
+            if (!cancelledByCaller(input.signal)) breaker.recordFailure();
             if (yieldedAny) {
               throw err;
             }
@@ -570,8 +591,13 @@ export class CascadeExecutor {
             break;
           }
         }
-        breaker.recordFailure();
       }
+    }
+
+    if (input.signal?.aborted) {
+      throw lastError instanceof LlmError
+        ? lastError
+        : new LlmError('Stream aborted before the first token', {}, lastError);
     }
 
     // Fallback to Gemini stream

@@ -195,4 +195,65 @@ describe('CascadeExecutor - Streaming Failover Semantics (Plan 26 WP-10)', () =>
 
     expect(used).toEqual(['gsk_12345678', 'gsk_second']);
   });
+
+  it('stops at the caller abort and leaves the untried fallbacks healthy', async () => {
+    vi.spyOn(quotaGovernor, 'acquire').mockResolvedValue(true);
+    vi.spyOn(keyPool, 'getKeysForProvider').mockImplementation((provider) =>
+      provider === 'groq' ? mockGroqKeys : [],
+    );
+    const deadline = new AbortController();
+    const groqStream = vi
+      .spyOn(getAdapter(executor, 'groq'), 'chatStream')
+      .mockImplementation(async function* () {});
+    const geminiStream = vi
+      .spyOn(geminiProvider, 'chatStream')
+      .mockImplementation(async function* () {
+        // The primary stays silent until the caller's first-token deadline aborts the request.
+        deadline.abort();
+        throw new LlmError('aborted', {});
+      });
+    const candidates: ModelCandidate[] = [
+      {
+        providerId: 'gemini',
+        model: 'gemini-3-flash-preview',
+        maxTokens: 8192,
+        contextWindow: 32768,
+      },
+      { providerId: 'groq', model: 'llama-3.1-8b-instant', maxTokens: 4096, contextWindow: 8192 },
+    ];
+
+    const run = async () => {
+      for await (const _ of executor.executeStream(
+        { model: 'default', messages: [], signal: deadline.signal },
+        candidates,
+      )) {
+        // no output expected
+      }
+    };
+
+    await expect(run()).rejects.toThrow('aborted');
+    expect(geminiStream).toHaveBeenCalledTimes(1);
+    expect(groqStream).not.toHaveBeenCalled();
+  });
+
+  it('counts one failure for a fallback that fails once', async () => {
+    vi.spyOn(quotaGovernor, 'acquire').mockResolvedValue(true);
+    vi.spyOn(keyPool, 'getKeysForProvider').mockReturnValue(mockGroqKeys);
+    vi.spyOn(getAdapter(executor, 'groq'), 'chatStream').mockImplementation(async function* () {
+      throw new LlmError('Groq network failure', { status: 500 });
+    });
+    vi.spyOn(geminiProvider, 'chatStream').mockImplementation(async function* () {
+      yield { type: 'text-delta', textDelta: 'ok' };
+    });
+    const breaker = circuitBreakers.getBreaker('groq:llama-3.1-8b-instant');
+    const recordFailure = vi.spyOn(breaker, 'recordFailure');
+
+    for await (const _ of executor.executeStream({ model: 'default', messages: [] }, [
+      { providerId: 'groq', model: 'llama-3.1-8b-instant', maxTokens: 4096, contextWindow: 8192 },
+    ])) {
+      // drained
+    }
+
+    expect(recordFailure).toHaveBeenCalledTimes(1);
+  });
 });

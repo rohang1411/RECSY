@@ -35,6 +35,33 @@ export interface ResolvedCitation {
   readonly publishedAt?: string;
 }
 
+/**
+ * Some models (seen with the `gpt-oss` fallback) write a citation in full-width brackets, with or without the
+ * `c:`, as 【c:<uuid>】 or 【<uuid>】. Left alone it shows the reader a raw ID and resolves to no source.
+ */
+const WIDE_CITATION_RE =
+  /^【(?:c:)?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})】/i;
+
+/** Every start of a string that could still become a full-width citation. */
+const WIDE_PREFIX_RE = /^【(?:c:?|(?:c:)?[0-9a-fA-F-]{1,36})?$/i;
+
+/** Reads the start of `text`, which begins with 【: the tag it spells, whether more text could complete it. */
+export function readWideCitation(
+  text: string,
+): { readonly tag: string; readonly length: number } | 'incomplete' | null {
+  const m = WIDE_CITATION_RE.exec(text);
+  if (m) return { tag: `[c:${m[1]}]`, length: m[0].length };
+  return WIDE_PREFIX_RE.test(text) ? 'incomplete' : null;
+}
+
+/** Rewrites full-width citations in a complete text to the `[c:<uuid>]` form. */
+export function normalizeCitationTags(text: string): string {
+  return text.replace(/【[^【】]{36,38}】/g, (raw) => {
+    const read = readWideCitation(raw);
+    return read && read !== 'incomplete' ? read.tag : raw;
+  });
+}
+
 export function extractCitationIds(answer: string): string[] {
   const ids: string[] = [];
   const re = new RegExp(CITATION_TAG_RE.source, CITATION_TAG_RE.flags);

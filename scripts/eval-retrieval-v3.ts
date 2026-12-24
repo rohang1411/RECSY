@@ -12,6 +12,9 @@
  * zero, which is the local regression gate (decision D7: no CI minutes, no deploy key). Query embeddings are
  * cached in the private store, so a rerun does not call the embedding API. The test split needs `--final` so it
  * is not used for tuning by accident. A run with search errors is refused unless `--allow-errors` is given.
+ * The hybrid systems search with the live app's settings (the constants `answer-stream.ts` uses), so they return as many
+ * passages as an answer is given and their @20 figures equal that depth. Runs made before that change asked the
+ * hybrid retriever for 20 results and are not comparable with later ones.
  * A script, not `src/`, so it reads `process.env` directly. Needs the eval database from `.env.local`.
  *
  * `rerank-decision` (Plan 35 WP-24) reads a run that has `hybrid` and `hybrid-rerank` and applies the plan's rule:
@@ -145,13 +148,22 @@ async function cmdRun() {
     })),
   );
 
-  const [{ getPostgres }, { getLlm }, { logger }, retrieval, { env }] = await Promise.all([
-    import('@/services/db/client'),
-    import('@/services/llm'),
-    import('@/services/logger'),
-    import('@/services/retrieval'),
-    import('@/env'),
-  ]);
+  const [{ getPostgres }, { getLlm }, { logger }, retrieval, { env }, constants] =
+    await Promise.all([
+      import('@/services/db/client'),
+      import('@/services/llm'),
+      import('@/services/logger'),
+      import('@/services/retrieval'),
+      import('@/env'),
+      import('@/lib/constants'),
+    ]);
+  // The same values the answer pipeline passes to the retriever (`src/services/chat/answer-stream.ts`).
+  const live = {
+    kPerRetriever: constants.RETRIEVAL_TOP_K_PRE_RERANK,
+    targetResults: constants.RETRIEVAL_TOP_K_POST_RERANK,
+    minDistinctSources: constants.MIN_DISTINCT_SOURCES_IN_CONTEXT,
+    mmrLambda: constants.MMR_LAMBDA,
+  };
   const { chunkKey } = await import('@/services/eval/gold/pooling');
   const sql = getPostgres();
   const log = logger.child({ component: 'eval-retrieval-v3' });
@@ -230,17 +242,17 @@ async function cmdRun() {
   const rerankOutcome = { applied: 0, searches: 0 };
   const hybridSystem = (
     label: string,
-    options: (k: number) => Record<string, unknown>,
+    options: Record<string, unknown>,
     retriever: typeof hybrid = hybrid,
     extra: Partial<System> = {},
   ): System => ({
     name: label,
     ...extra,
-    search: async (q, slug, k) => {
+    search: async (q, slug) => {
       const res = await retriever.search({
         phoneId: await phoneId(slug),
         query: q,
-        options: options(k) as never,
+        options: { ...live, ...options } as never,
       });
       if (label === 'hybrid-rerank') {
         rerankOutcome.searches += 1;
@@ -280,18 +292,11 @@ async function cmdRun() {
       search: async (q, slug, k) =>
         keys(await ftsRewrite.search({ phoneId: await phoneId(slug), query: q, k })),
     },
-    hybrid: hybridSystem('hybrid', (k) => ({ targetResults: k, rerank: 'off' })),
-    'hybrid-no-diversity': hybridSystem('hybrid-no-diversity', (k) => ({
-      targetResults: k,
-      rerank: 'off',
-      mmrLambda: 1,
-    })),
-    'hybrid-rerank': hybridSystem(
-      'hybrid-rerank',
-      (k) => ({ targetResults: k, rerank: 'llm' }),
-      hybridRerank,
-      { minIntervalMs: Math.ceil(60_000 / rerankRpm) },
-    ),
+    hybrid: hybridSystem('hybrid', { rerank: 'off' }),
+    'hybrid-no-diversity': hybridSystem('hybrid-no-diversity', { rerank: 'off', mmrLambda: 1 }),
+    'hybrid-rerank': hybridSystem('hybrid-rerank', { rerank: 'llm' }, hybridRerank, {
+      minIntervalMs: Math.ceil(60_000 / rerankRpm),
+    }),
   };
 
   out(`gold-v3@${version}, split ${split}: ${units.length} units from ${queries.length} queries`);
