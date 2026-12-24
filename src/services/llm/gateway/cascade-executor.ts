@@ -242,6 +242,8 @@ export class CascadeExecutor {
       const keys = this.keyPool.getKeysForProvider(candidate.providerId);
       if (!adapter || keys.length === 0) continue;
 
+      // Only a call that failed counts against the provider; a key held back by quota says nothing about it.
+      let failed = false;
       for (const keyEntry of keys) {
         if (this.quotaGovernor.isKeyDepleted(candidate.providerId, keyEntry.keyIndex)) {
           continue;
@@ -269,6 +271,7 @@ export class CascadeExecutor {
           return res;
         } catch (err) {
           lastError = err;
+          failed = true;
           if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted(candidate.providerId, keyEntry.keyIndex);
             log.warn(
@@ -284,7 +287,7 @@ export class CascadeExecutor {
           break; // Hard model/payload error, advance to next candidate in cascade
         }
       }
-      if (!cancelledByCaller(input.signal)) breaker.recordFailure();
+      if (failed && !cancelledByCaller(input.signal)) breaker.recordFailure();
     }
 
     // Ultimate fallback: execute with baseline Gemini
@@ -311,6 +314,8 @@ export class CascadeExecutor {
     }
 
     let lastError: unknown;
+    // A valid but unsure answer, returned if no later candidate does better.
+    let unsure: StructuredResult<T> | undefined;
 
     for (let i = 0; i < candidates.length; i++) {
       // Nothing can answer an aborted request: every later call fails at once and would blame its provider.
@@ -376,6 +381,7 @@ export class CascadeExecutor {
       const keys = this.keyPool.getKeysForProvider(candidate.providerId);
       if (!adapter || keys.length === 0) continue;
 
+      let failed = false;
       for (const keyEntry of keys) {
         if (this.quotaGovernor.isKeyDepleted(candidate.providerId, keyEntry.keyIndex)) {
           continue;
@@ -400,6 +406,7 @@ export class CascadeExecutor {
             res.usage.tokensIn,
           );
           breaker.recordSuccess();
+          failed = false;
 
           // Speculative quality check: if result has confidence and confidence < 0.65, escalate!
           const valAny = res.value as Record<string, unknown>;
@@ -414,12 +421,14 @@ export class CascadeExecutor {
               { confidence: valAny.confidence, model: candidate.model },
               'Fast candidate confidence < 0.65; speculatively escalating to next tier',
             );
-            continue; // Escalate to next candidate in cascade
+            unsure ??= res;
+            break; // Next candidate: another key would only ask the same model again
           }
 
           return res;
         } catch (err) {
           lastError = err;
+          failed = true;
           if (isRateLimit(err)) {
             this.quotaGovernor.markKeyDepleted(candidate.providerId, keyEntry.keyIndex);
             log.warn(
@@ -435,8 +444,10 @@ export class CascadeExecutor {
           break; // Hard schema/model error; advance to next candidate in cascade
         }
       }
-      if (!cancelledByCaller(input.signal)) breaker.recordFailure();
+      if (failed && !cancelledByCaller(input.signal)) breaker.recordFailure();
     }
+
+    if (unsure) return unsure;
 
     // Ultimate fallback: execute with baseline Gemini
     try {
