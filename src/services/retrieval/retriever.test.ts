@@ -173,3 +173,65 @@ describe('HybridRetriever query embedding cache', () => {
     expect(ftsStartedBeforeEmbedFinished).toBe(true);
   });
 });
+
+describe('HybridRetriever keyword hits', () => {
+  const hit = (id: string, extra: Partial<RetrievedChunk> = {}): RetrievedChunk => ({
+    chunkId: id,
+    sourceId: id,
+    text: id,
+    score: 0.4,
+    source: {
+      id,
+      title: id,
+      url: 'https://example.com',
+      type: 'article',
+      author: null,
+      channel: null,
+      publishedAt: null,
+    },
+    ...extra,
+  });
+  const answering = (chunks: RetrievedChunk[]): Retriever => ({
+    name: 'stub',
+    search: vi.fn().mockResolvedValue(chunks),
+  });
+  const llm = () => ({
+    name: 'fake',
+    embed: vi.fn().mockResolvedValue({ embeddings: [[1, 0]] }),
+  });
+
+  it('reports all-words hits separately from any-word hits', async () => {
+    resetHybridRetrieverQueryEmbeddingCache();
+    const hybrid = new HybridRetriever({
+      vector: answering([hit('a')]),
+      fts: answering([hit('b', { keywordMatch: 'any-word', score: 0.9 }), hit('c')]),
+      llm: llm() as never,
+      log: makeLog() as never,
+    });
+
+    const { debug } = await hybrid.search({ phoneId: 'p', query: 'q' });
+
+    expect(debug.fts).toMatchObject({
+      count: 2,
+      topRank: 0.9,
+      allWordsCount: 1,
+      allWordsTopRank: 0.4,
+    });
+  });
+
+  it('loads a vector for every diversity candidate, keyword-only hits included', async () => {
+    resetHybridRetrieverQueryEmbeddingCache();
+    const sql = vi.fn().mockResolvedValue([]);
+    const hybrid = new HybridRetriever({
+      vector: answering([hit('a')]),
+      fts: answering([hit('b')]),
+      llm: llm() as never,
+      log: makeLog() as never,
+      sql: sql as never,
+    });
+
+    await hybrid.search({ phoneId: 'p', query: 'q' });
+
+    expect(JSON.stringify(sql.mock.calls)).toContain('"b"');
+  });
+});

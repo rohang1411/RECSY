@@ -80,4 +80,15 @@ describe('CRAG Pre-Inference Grounding Gate (WP-03)', () => {
     );
     expect(res.action).toBe('synthesize');
   });
+
+  it('does not count keyword hits that matched only some of the words', () => {
+    const chunk = { chunkId: 'c1', text: 'any-word hit', score: 0.01 } as unknown as RetrievedChunk;
+    const retrieval = mockRetrieval({ chunks: [chunk], maxSimilarity: 0.65, ftsCount: 5 });
+    const onlyAnyWord = {
+      ...retrieval,
+      debug: { ...retrieval.debug, fts: { count: 5, ms: 5, allWordsCount: 0 } },
+    };
+
+    expect(evaluateRetrievalConfidence(onlyAnyWord, null).action).toBe('abstain');
+  });
 });

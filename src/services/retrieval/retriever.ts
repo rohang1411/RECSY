@@ -6,8 +6,8 @@
  * High-level flow (matches ADR 0004):
  *
  *   1. Embed the query once via {@link LlmProvider.embed}.
- *   2. In parallel, run `VectorSearch` (cosine) and `FtsSearch` (tsvector
- *      with trigram fallback). Each returns up to `kPerRetriever` chunks.
+ *   2. In parallel, run `VectorSearch` (cosine) and `FtsSearch` (tsvector,
+ *      any-word fallback). Each returns up to `kPerRetriever` chunks.
  *   3. Fuse the two ranked lists with Reciprocal Rank Fusion.
  *   4. Rerank the top of the fused list with MMR to break near-duplicates.
  *   5. Apply source-coverage clamp so ≥3 distinct sources appear in the
@@ -194,18 +194,17 @@ export class HybridRetriever {
     );
     const rrfMs = performance.now() - rrfStart;
 
-    // Step 4: MMR. Fetch vectors on-demand only for the bounded prefix
-    // (min(targetResults * 3, fused.length)) that came from vector search.
-    // FTS-only chunks continue to receive the missing-vector penalty, exactly preserving ranking.
+    // Step 4: MMR. Fetch vectors on demand, only for the bounded prefix
+    // (min(targetResults * 3, fused.length)). Every candidate needs one,
+    // including keyword-only hits: MMR treats a missing vector as identical
+    // to everything, which drops that chunk and, once one is picked, turns
+    // the diversity penalty off for all the others.
     const mmrCap = Math.min(opts.targetResults * 3, fused.length);
     let mmrCandidates = fused.slice(0, mmrCap);
 
     if (this.deps.sql) {
-      const vectorChunkIdSet = new Set(vectorChunks.map((c) => c.chunkId));
       const missingEmbeddingIds = mmrCandidates
-        .filter(
-          (c) => vectorChunkIdSet.has(c.chunkId) && (!c.embedding || c.embedding.length === 0),
-        )
+        .filter((c) => !c.embedding || c.embedding.length === 0)
         .map((c) => c.chunkId);
 
       if (missingEmbeddingIds.length > 0) {
@@ -280,6 +279,9 @@ export class HybridRetriever {
     const thirdVectorSimilarity = vectorSims.length >= 3 ? vectorSims[2] : undefined;
     const ftsTopRank =
       ftsChunks.length > 0 ? Math.max(...ftsChunks.map((c) => c.score)) : undefined;
+    const allWords = ftsChunks.filter((c) => c.keywordMatch !== 'any-word');
+    const allWordsTopRank =
+      allWords.length > 0 ? Math.max(...allWords.map((c) => c.score)) : undefined;
 
     const result = buildResult({
       sourceQuality,
@@ -299,6 +301,8 @@ export class HybridRetriever {
       maxVectorSimilarity,
       thirdVectorSimilarity,
       ftsTopRank,
+      allWordsCount: allWords.length,
+      allWordsTopRank,
       final: coverage.chunks,
       relaxed: coverage.relaxed,
       sourceCount: coverage.sourceCount,
@@ -401,6 +405,8 @@ interface BuildResultArgs {
   readonly maxVectorSimilarity?: number;
   readonly thirdVectorSimilarity?: number;
   readonly ftsTopRank?: number;
+  readonly allWordsCount?: number;
+  readonly allWordsTopRank?: number;
   readonly final: readonly RetrievedChunk[];
   readonly relaxed: boolean;
   readonly sourceCount: number;
@@ -431,6 +437,8 @@ function buildResult(args: BuildResultArgs): RetrievalResult {
         count: args.ftsCount,
         ms: args.ftsMs,
         ...(args.ftsTopRank !== undefined ? { topRank: args.ftsTopRank } : {}),
+        allWordsCount: args.allWordsCount ?? 0,
+        ...(args.allWordsTopRank !== undefined ? { allWordsTopRank: args.allWordsTopRank } : {}),
         ...(args.ftsError ? { error: args.ftsError } : {}),
       },
       rrf: { count: args.rrfCount ?? args.final.length, ms: args.rrfMs ?? 0 },

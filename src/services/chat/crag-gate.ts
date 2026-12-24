@@ -3,7 +3,7 @@
  *
  * Evaluates semantic retrieval confidence before invoking the LLM synthesis engine.
  * Short-circuits with an honest abstention when evidence is insufficient (max similarity < 0.72
- * and 0 FTS hits), preventing parametric hallucination and saving 100% of generation tokens.
+ * and no all-words keyword hit), preventing parametric hallucination and saving 100% of generation tokens.
  */
 
 import type { RetrievalResult } from '@/services/retrieval/types';
@@ -45,14 +45,15 @@ export function evaluateRetrievalConfidence(
       0,
     );
 
-  const ftsHits = retrieval.debug?.fts?.count ?? 0;
+  // Any-word keyword hits are not evidence: nearly every question shares a word with some review.
+  const ftsHits = retrieval.debug?.fts?.allWordsCount ?? retrieval.debug?.fts?.count ?? 0;
 
   if (model) {
     const decision = scoreWithModel(model, {
       vectorMax: retrieval.debug?.vector?.maxSimilarity ?? maxSim,
       vectorThird: retrieval.debug?.vector?.thirdSimilarity,
       ftsCount: ftsHits,
-      ftsTopRank: retrieval.debug?.fts?.topRank,
+      ftsTopRank: retrieval.debug?.fts?.allWordsTopRank ?? retrieval.debug?.fts?.topRank,
       chunkCount: retrieval.chunks.length,
     });
     return decision.abstain
