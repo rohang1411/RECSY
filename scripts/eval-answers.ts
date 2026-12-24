@@ -112,8 +112,10 @@ async function cmdGenerate() {
       .filter((r) => r.error === null)
       .map((r) => r.queryId),
   );
+  // Spend a small allowance on the questions that matter first, for example the ones that should be declined.
+  const only = opt('only')?.split(',');
   const todo = loadQueries(split)
-    .filter((q) => !done.has(q.id))
+    .filter((q) => !done.has(q.id) && (!only || only.includes(q.answerability)))
     .slice(0, limit);
   out(
     `${done.size} answers already stored; ${todo.length} to generate (split ${split}, ${rpm} per minute)`,
@@ -492,7 +494,7 @@ async function main() {
   out(
     [
       'Usage:',
-      '  pnpm eval:answers generate --name=<label> [--split=dev|test --final] [--limit=N] [--rpm=4]',
+      '  pnpm eval:answers generate --name=<label> [--split=dev|test --final] [--only=unanswerable,adversarial] [--limit=N] [--rpm=4]',
       '  pnpm eval:answers judge --name=<label> --judge=groq|nim [--max-calls=N]',
       '  pnpm eval:answers nuggets --name=<label> --judge=groq|nim',
       '  pnpm eval:answers validate build|report --name=<label> [--n=100]',
