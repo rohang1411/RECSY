@@ -52,8 +52,7 @@ interface Json3Response {
 // HTTP header values must be ASCII (ByteString); a Unicode em-dash here makes
 // Node's `fetch` throw `TypeError: Cannot convert argument to a ByteString`,
 // which our surrounding try/catch would swallow as "no captions". Keep ASCII.
-const USER_AGENT =
-  'Mozilla/5.0 (compatible; RECSYBot/0.1; +https://github.com/rohan/recsy) - reads public captions';
+const USER_AGENT = 'Mozilla/5.0 (compatible; RECSYBot/1.0) - reads public captions';
 const FETCH_TIMEOUT_MS = 15_000;
 
 /**

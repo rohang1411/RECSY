@@ -32,7 +32,6 @@ export { IngestionWriter } from './writer';
 export { ArticleAdapter } from './adapters/article';
 export { RedditAdapter, type SubredditProfile } from './adapters/reddit';
 export { YouTubeAdapter } from './adapters/youtube';
-export { GsmArenaAdapter } from './adapters/gsmarena';
 export {
   YouTubeChannelAdapter,
   extractCandidatePhonesFromTitle,

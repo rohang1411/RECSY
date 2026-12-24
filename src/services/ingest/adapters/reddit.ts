@@ -1,10 +1,10 @@
 /**
  * Reddit adapter.
  *
- * Reddit's public JSON endpoints (`/search.json`, `/comments/<id>.json`)
- * are read-only and require no auth — only a custom `User-Agent`. This
- * gives us thread metadata + top-level comments without pulling in PRAW or
- * managing OAuth tokens.
+ * Reads go through Reddit's API with app credentials (`REDDIT_CLIENT_ID`,
+ * `REDDIT_CLIENT_SECRET`). There is no anonymous path: reddit.com's robots.txt
+ * disallows everything and the public JSON endpoints answer 403. Without
+ * credentials the adapter finds nothing.
  *
  * Discovery:
  *   - Search a curated allowlist of phone-relevant subreddits for
@@ -24,6 +24,7 @@ import { logger } from '@/services/logger';
 
 import { chunkText } from '../chunking';
 import { hashContent } from '../hashing';
+import { BOT_USER_AGENT } from '../http';
 import type {
   DiscoverOpts,
   PhoneRef,
@@ -32,9 +33,6 @@ import type {
   SourceAdapter,
   SourceCandidate,
 } from '../types';
-
-const USER_AGENT =
-  'RECSYBot/0.1 (Node.js; +https://github.com/rohan/recsy) - read-only public-content aggregator';
 
 /**
  * Legacy hardcoded allowlist — kept as a fallback when the adapter is
@@ -75,7 +73,7 @@ export interface RedditAdapterOptions {
   readonly newPostsLimit?: number;
   /** For testing: override fetch impl. */
   readonly fetchImpl?: typeof fetch;
-  /** Optional official OAuth app credentials for runner-safe API access. */
+  /** Official OAuth app credentials. Without them nothing is requested. */
   readonly oauth?: {
     readonly clientId: string;
     readonly clientSecret: string;
@@ -101,6 +99,9 @@ export class RedditAdapter implements SourceAdapter {
   private readonly fetchImpl: typeof fetch;
   private readonly oauth: RedditAdapterOptions['oauth'];
   private accessToken: RedditAccessToken | null = null;
+  /** Set when Reddit refuses the credentials: asking again in the same run gets the same answer. */
+  private refused = false;
+  private saidUnconfigured = false;
 
   constructor(opts: RedditAdapterOptions = {}) {
     this.subredditProfiles = opts.subredditProfiles ?? DEFAULT_SUBREDDITS;
@@ -111,12 +112,17 @@ export class RedditAdapter implements SourceAdapter {
   }
 
   async discover(phone: PhoneRef, opts: DiscoverOpts): Promise<SourceCandidate[]> {
+    if (!this.oauth) {
+      if (!this.saidUnconfigured) this.log.info('reddit skipped: no API credentials');
+      this.saidUnconfigured = true;
+      return [];
+    }
     const query = opts.hint ?? `${phone.brand} ${phone.model}`;
     const out: SourceCandidate[] = [];
     const seen = new Set<string>();
 
     for (const profile of this.subredditProfiles) {
-      if (out.length >= opts.limit) break;
+      if (this.refused || out.length >= opts.limit) break;
       await this.collectFromSearch(profile, query, opts.limit, out, seen);
       if (out.length >= opts.limit) break;
       // /new.json polling — catches fresh threads about a hot phone that
@@ -124,7 +130,7 @@ export class RedditAdapter implements SourceAdapter {
       // signal-to-noise is high.
       const shouldPollNew =
         this.pollNew ?? (profile.scope === 'device' || shouldPollForPhone(profile, phone));
-      if (shouldPollNew) {
+      if (shouldPollNew && !this.refused) {
         await this.collectFromNew(profile, phone, out, seen);
       }
     }
@@ -274,23 +280,24 @@ export class RedditAdapter implements SourceAdapter {
   }
 
   private async fetchJson<T>(url: string): Promise<T | null> {
+    if (!this.oauth) throw new IntegrationError('reddit API credentials are not configured');
+    if (this.refused)
+      throw new IntegrationError('reddit refused the credentials earlier in this run');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const oauthRes = this.oauth ? await this.fetchViaOauth<T>(url, controller.signal) : null;
-      if (oauthRes) return oauthRes;
-
-      const res = await this.fetchImpl(url, {
+      const token = await this.getAccessToken(controller.signal);
+      const oauthUrl = toOauthUrl(url);
+      const res = await this.fetchImpl(oauthUrl, {
         headers: {
-          'User-Agent': USER_AGENT,
+          Authorization: `Bearer ${token}`,
+          'User-Agent': BOT_USER_AGENT,
           Accept: 'application/json',
         },
         signal: controller.signal,
       });
       if (res.status === 404) return null;
-      if (!res.ok) {
-        throw new IntegrationError(`reddit HTTP ${res.status}`, { url, status: res.status });
-      }
+      if (!res.ok) throw this.failure('reddit HTTP', res.status);
       return (await res.json()) as T;
     } catch (err) {
       if (err instanceof IntegrationError) throw err;
@@ -300,33 +307,9 @@ export class RedditAdapter implements SourceAdapter {
     }
   }
 
-  private async fetchViaOauth<T>(url: string, signal: AbortSignal): Promise<T | null> {
-    try {
-      const token = await this.getAccessToken(signal);
-      const oauthUrl = toOauthUrl(url);
-      const res = await this.fetchImpl(oauthUrl, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'User-Agent': USER_AGENT,
-          Accept: 'application/json',
-        },
-        signal,
-      });
-      if (res.status === 404) return null;
-      if (!res.ok) {
-        throw new IntegrationError(`reddit oauth HTTP ${res.status}`, {
-          url: oauthUrl,
-          status: res.status,
-        });
-      }
-      return (await res.json()) as T;
-    } catch (err) {
-      this.log.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'reddit oauth path failed; falling back to public JSON',
-      );
-      return null;
-    }
+  private failure(what: string, status: number): IntegrationError {
+    if (status === 401 || status === 403) this.refused = true;
+    return new IntegrationError(`${what} ${status}`, { status });
   }
 
   private async getAccessToken(signal: AbortSignal): Promise<string> {
@@ -334,27 +317,20 @@ export class RedditAdapter implements SourceAdapter {
     if (cached && cached.expiresAt - OAUTH_SKEW_MS > Date.now()) {
       return cached.value;
     }
-    if (!this.oauth) {
-      throw new IntegrationError('reddit oauth requested without credentials');
-    }
-
-    const auth = Buffer.from(`${this.oauth.clientId}:${this.oauth.clientSecret}`, 'utf8').toString(
-      'base64',
-    );
+    const { clientId, clientSecret } = this.oauth!;
+    const auth = Buffer.from(`${clientId}:${clientSecret}`, 'utf8').toString('base64');
     const res = await this.fetchImpl('https://www.reddit.com/api/v1/access_token', {
       method: 'POST',
       headers: {
         Authorization: `Basic ${auth}`,
-        'User-Agent': USER_AGENT,
+        'User-Agent': BOT_USER_AGENT,
         Accept: 'application/json',
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({ grant_type: 'client_credentials' }),
       signal,
     });
-    if (!res.ok) {
-      throw new IntegrationError(`reddit token HTTP ${res.status}`, { status: res.status });
-    }
+    if (!res.ok) throw this.failure('reddit token HTTP', res.status);
     const json = (await res.json()) as {
       access_token?: string;
       expires_in?: number;

@@ -11,7 +11,9 @@
  * Exits non-zero if any adapter produced at least one error. Successful
  * completion with zero errors exits zero.
  */
+import { env } from '../src/env';
 import { getDb } from '../src/services/db/client';
+import { makeDbAliasLoader } from '../src/services/ingest/agents/alias-loader';
 import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import {
   ArticleAdapter,
@@ -118,7 +120,17 @@ async function main(): Promise<void> {
   const orchestrator = new IngestOrchestrator({
     db,
     llm,
-    adapters: [new YouTubeAdapter(), new ArticleAdapter(), new RedditAdapter()],
+    adapters: [
+      new YouTubeAdapter(),
+      new ArticleAdapter(),
+      new RedditAdapter({
+        oauth:
+          env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET
+            ? { clientId: env.REDDIT_CLIENT_ID, clientSecret: env.REDDIT_CLIENT_SECRET }
+            : undefined,
+      }),
+    ],
+    aliasLoader: makeDbAliasLoader(db),
   });
 
   const adapterTypes = args.adapter ? [args.adapter] : VALID_ADAPTERS;
@@ -140,6 +152,8 @@ async function main(): Promise<void> {
 
   const summary = await orchestrator.ingestPhoneBySlug(args.phone, {
     adapterTypes,
+    // A URL given by hand is a request to try it, whatever happened last time.
+    retrySettled: Boolean(args.url),
     discover: { limit: args.limit, hint: args.hint },
     candidatesByType,
     dryRun: args.dryRun,

@@ -98,8 +98,13 @@ describe('orchestrator embedding input', () => {
       fetch: async () => ({ candidate, contentHash: 'h1', body: RAW, raw: {} }),
       chunk: () => [{ chunkIndex: 0, text: RAW, tokens: 10 }],
     } as unknown as SourceAdapter;
+    // Nothing stored yet: no earlier runs, no known URL, no existing source.
     const db = {
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+      select: () => ({
+        from: () => ({
+          where: () => Object.assign(Promise.resolve([]), { limit: async () => [] }),
+        }),
+      }),
     };
     const llm = { embed } as unknown as LlmProvider;
     const orch = new IngestOrchestrator({
@@ -108,6 +113,7 @@ describe('orchestrator embedding input', () => {
       adapters: [adapter],
       curator: null,
       disambiguator: null,
+      aliasLoader: async () => [],
     });
     const writeSource = vi.fn(async () => ({ skipped: false, sourceId: 's1', chunkCount: 1 }));
     (orch as unknown as { writer: unknown }).writer = {
@@ -156,6 +162,7 @@ describe('vector reuse', () => {
       adapters: [],
       curator: null,
       disambiguator: null,
+      aliasLoader: async () => [],
     });
     return (
       orch as unknown as {

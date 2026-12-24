@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { NotFoundError } from '@/lib/errors';
 
-import { makePoliteHttp, parseRobotsDisallow } from './http';
+import { BOT_USER_AGENT, makePoliteHttp, parseRobots, robotsAllows } from './http';
 import { normalizeHost } from './rate-limit';
 
 function makeResponse(
@@ -23,39 +23,33 @@ function makeResponse(
   });
 }
 
-describe('parseRobotsDisallow', () => {
-  it('returns [] on empty input', () => {
-    expect(parseRobotsDisallow('')).toEqual([]);
+describe('robots.txt rules', () => {
+  const allows = (robots: string, path: string) => robotsAllows(parseRobots(robots), path);
+
+  it('allows everything when there is nothing to apply', () => {
+    expect(allows('', '/a')).toBe(true);
+    expect(allows('User-agent: *\nDisallow:', '/a')).toBe(true);
+    expect(allows('User-agent: Googlebot\nDisallow: /', '/a')).toBe(true);
   });
 
-  it('parses the global group', () => {
-    const txt = `
-User-agent: *
-Disallow: /private/
-Disallow: /admin
-
-User-agent: Googlebot
-Disallow: /nope
-    `;
-    const result = parseRobotsDisallow(txt);
-    expect(result).toEqual(expect.arrayContaining(['/private/', '/admin']));
-    expect(result).not.toContain('/nope');
+  it('applies the rules of a group to every user agent listed for it', () => {
+    const robots = 'User-agent: *\nUser-agent: OtherBot\n\nDisallow: /private';
+    expect(allows(robots, '/private/page')).toBe(false);
+    expect(allows(robots, '/public')).toBe(true);
   });
 
-  it('respects a RECSYBot-specific group', () => {
-    const txt = `
-User-agent: RECSYBot
-Disallow: /beta/
-    `;
-    expect(parseRobotsDisallow(txt)).toEqual(['/beta/']);
+  it('follows our own group instead of the general one', () => {
+    const robots = 'User-agent: *\nDisallow: /\n\nUser-agent: RECSYBot\nDisallow: /drafts';
+    expect(allows(robots, '/review')).toBe(true);
+    expect(allows(robots, '/drafts/1')).toBe(false);
   });
 
-  it('treats empty Disallow as permissive', () => {
-    const txt = `
-User-agent: *
-Disallow:
-    `;
-    expect(parseRobotsDisallow(txt)).toEqual([]);
+  it('lets the longest rule decide, with * and $', () => {
+    const robots = 'User-agent: *\nDisallow: /\nAllow: /reviews/\nDisallow: /reviews/*/print$';
+    expect(allows(robots, '/about')).toBe(false);
+    expect(allows(robots, '/reviews/pixel')).toBe(true);
+    expect(allows(robots, '/reviews/pixel/print')).toBe(false);
+    expect(allows(robots, '/reviews/pixel/printer')).toBe(true);
   });
 });
 
@@ -78,7 +72,6 @@ describe('PoliteHttp', () => {
       fetchImpl,
       // Zero delay keeps the test fast.
       rateLimitOptions: { defaultMs: 0, jitter: 0 },
-      random: () => 0,
     });
     const res = await http.get('https://example.com/article');
     expect(res.status).toBe(200);
@@ -97,7 +90,6 @@ describe('PoliteHttp', () => {
     const http = makePoliteHttp({
       fetchImpl,
       rateLimitOptions: { defaultMs: 0, jitter: 0 },
-      random: () => 0,
     });
     await expect(http.get('https://example.com/private/page')).rejects.toBeInstanceOf(
       NotFoundError,
@@ -106,34 +98,41 @@ describe('PoliteHttp', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('rotates User-Agent across calls from the pool', async () => {
+  it('names itself the same way on every request', async () => {
     const seen: string[] = [];
-    const fetchImpl = vi.fn(async (url: RequestInfo | URL, init: RequestInit | undefined) => {
-      const u = typeof url === 'string' ? url : url.toString();
-      const h = (init?.headers ?? {}) as Record<string, string>;
-      if (h['User-Agent']) seen.push(h['User-Agent']);
-      if (u.endsWith('/robots.txt')) return makeResponse('');
-      return makeResponse('ok');
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init: RequestInit | undefined) => {
+      seen.push((init?.headers as Record<string, string>)['User-Agent']!);
+      return makeResponse('');
     }) as unknown as typeof fetch;
 
-    let n = 0;
-    const http = makePoliteHttp({
-      fetchImpl,
-      rateLimitOptions: { defaultMs: 0, jitter: 0 },
-      // Deterministic rotation: 0, 0.5, 0.9 → indices 0, 1, 2.
-      random: () => [0, 0.5, 0.9][n++ % 3]!,
-      userAgents: ['UA-A', 'UA-B', 'UA-C'],
-    });
+    const http = makePoliteHttp({ fetchImpl, rateLimitOptions: { defaultMs: 0, jitter: 0 } });
     await http.get('https://example.com/a');
-    await http.get('https://example.com/b');
-    await http.get('https://example.com/c');
-    // robots.txt is cached after first call, so we should see 4 UAs across
-    // 4 fetches (1 robots + 3 pages).
-    expect(seen.length).toBeGreaterThanOrEqual(4);
-    // At least two different UAs were used across the three page fetches.
-    const pageUas = seen.filter((ua) => ua.startsWith('UA-'));
-    const unique = new Set(pageUas);
-    expect(unique.size).toBeGreaterThanOrEqual(2);
+
+    expect(seen).toEqual([BOT_USER_AGENT, BOT_USER_AGENT]);
+  });
+
+  it('does not fetch a page while robots.txt cannot be read', async () => {
+    const fetchImpl = vi.fn(async () => makeResponse('down', { status: 503 }));
+    const http = makePoliteHttp({
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      rateLimitOptions: { defaultMs: 0, jitter: 0 },
+    });
+
+    await expect(http.get('https://example.com/a')).rejects.toThrow('robots.txt unavailable');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat a request the site refused', async () => {
+    let pages = 0;
+    const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/robots.txt')) return makeResponse('');
+      pages += 1;
+      return makeResponse('no', { status: 403 });
+    }) as unknown as typeof fetch;
+    const http = makePoliteHttp({ fetchImpl, rateLimitOptions: { defaultMs: 0, jitter: 0 } });
+
+    await expect(http.get('https://example.com/a')).rejects.toThrow('HTTP 403');
+    expect(pages).toBe(1);
   });
 
   it('maps 404 to NotFoundError without retrying', async () => {
@@ -148,7 +147,6 @@ describe('PoliteHttp', () => {
     const http = makePoliteHttp({
       fetchImpl,
       rateLimitOptions: { defaultMs: 0, jitter: 0 },
-      random: () => 0,
     });
     await expect(http.get('https://example.com/gone', { retries: 5 })).rejects.toBeInstanceOf(
       NotFoundError,
@@ -169,7 +167,6 @@ describe('PoliteHttp', () => {
     const http = makePoliteHttp({
       fetchImpl,
       rateLimitOptions: { defaultMs: 0, jitter: 0 },
-      random: () => 0,
     });
     const res = await http.get('https://example.com/flaky', { retries: 2 });
     expect(res.status).toBe(200);

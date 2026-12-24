@@ -5,9 +5,10 @@
  *   1. Pre-split on hard paragraph boundaries (blank lines).
  *   2. Within each paragraph, split on sentence terminators (.!?;) followed
  *      by whitespace + uppercase, keeping the terminator with the sentence.
- *   3. Greedy-pack sentences into windows of `targetTokens` (default 400).
+ *   3. Greedy-pack sentences into windows of `targetTokens` (default 400). A
+ *      "sentence" longer than that (spec tables, comment dumps) is cut between words.
  *   4. Add `overlapTokens` of trailing-sentence overlap (default 60) so
- *      cross-chunk context isn't lost at retrieval time.
+ *      cross-chunk context isn't lost at retrieval time, never at the cost of the size limit.
  *
  * Token counts use `gpt-tokenizer`'s default (cl100k_base). This is the same
  * tokenizer GPT-4 / 4o use; it differs from Gemini's tokenizer by maybe 5–10%
@@ -18,7 +19,7 @@
 import { encode } from 'gpt-tokenizer';
 
 export interface ChunkingOptions {
-  /** Target tokens per chunk (soft cap; a single sentence may overflow). */
+  /** Most tokens per chunk. Only a tiny last piece joined to its neighbour, or one unbroken word, exceeds it. */
   readonly targetTokens?: number;
   /** Overlap, in tokens, between consecutive chunks. */
   readonly overlapTokens?: number;
@@ -92,14 +93,32 @@ export function splitSentences(text: string): SentenceSpan[] {
   return out;
 }
 
+/** Cuts a sentence longer than `max` tokens between words. */
+function splitAtWords(sentence: SentenceSpan, max: number): SentenceSpan[] {
+  if (sentence.tokens <= max) return [sentence];
+  const parts: string[][] = [[]];
+  let tokens = 0;
+  for (const word of sentence.text.split(' ')) {
+    const size = countTokens(` ${word}`);
+    if (tokens + size > max && parts.at(-1)!.length > 0) {
+      parts.push([]);
+      tokens = 0;
+    }
+    parts.at(-1)!.push(word);
+    tokens += size;
+  }
+  return parts.map((words) => {
+    const text = words.join(' ');
+    return { text, tokens: countTokens(text) };
+  });
+}
+
 /**
  * Pack sentences into token-bounded chunks with overlap.
  *
  * Properties:
  *   - Empty input → empty output.
- *   - Single oversized sentence → returned as a one-sentence chunk
- *     (we don't break sentences mid-flight; that's the embedder's problem
- *     if it truly exceeds the model context, which 400-token chunks won't).
+ *   - A sentence longer than the target is cut between words.
  *   - Last chunk may be shorter than `minTokens` if the entire input is short.
  */
 export function chunkText(text: string, options: ChunkingOptions = {}): TextChunk[] {
@@ -111,55 +130,40 @@ export function chunkText(text: string, options: ChunkingOptions = {}): TextChun
     throw new Error(`overlapTokens (${overlap}) must be less than targetTokens (${target}).`);
   }
 
-  const sentences = splitSentences(text);
+  const sentences = splitSentences(text).flatMap((s) => splitAtWords(s, target));
   if (sentences.length === 0) return [];
 
-  const chunks: TextChunk[] = [];
-  let current: SentenceSpan[] = [];
-  let currentTokens = 0;
-
-  const flush = (): void => {
-    if (current.length === 0) return;
-    const chunkText = current.map((s) => s.text).join(' ');
-    chunks.push({
-      text: chunkText,
-      tokens: currentTokens,
-      index: chunks.length,
-    });
-  };
+  const total = (spans: readonly SentenceSpan[]) => spans.reduce((sum, s) => sum + s.tokens, 0);
+  // `carried` counts the leading sentences repeated from the chunk before.
+  const windows: { spans: SentenceSpan[]; carried: number }[] = [{ spans: [], carried: 0 }];
 
   for (const sentence of sentences) {
-    if (currentTokens + sentence.tokens > target && current.length > 0) {
-      flush();
-      // Carry a sliding overlap of the trailing sentences from the prior chunk.
+    const current = windows.at(-1)!;
+    if (current.spans.length > 0 && total(current.spans) + sentence.tokens > target) {
+      // Carry a sliding overlap of the trailing sentences, as far as the new sentence leaves room.
       const carry: SentenceSpan[] = [];
-      let carryTokens = 0;
-      for (let i = current.length - 1; i >= 0 && carryTokens < overlap; i--) {
-        const s = current[i]!;
+      for (let i = current.spans.length - 1; i >= 0 && total(carry) < overlap; i--) {
+        const s = current.spans[i]!;
+        if (total(carry) + s.tokens + sentence.tokens > target) break;
         carry.unshift(s);
-        carryTokens += s.tokens;
       }
-      current = carry;
-      currentTokens = carryTokens;
+      windows.push({ spans: [...carry, sentence], carried: carry.length });
+    } else {
+      current.spans.push(sentence);
     }
-    current.push(sentence);
-    currentTokens += sentence.tokens;
   }
 
-  flush();
-
-  // Merge the last chunk forward if it's tiny and we have at least 2 chunks.
-  if (chunks.length >= 2 && chunks[chunks.length - 1]!.tokens < minTokens) {
-    const last = chunks.pop()!;
-    const prior = chunks.pop()!;
-    chunks.push({
-      text: `${prior.text} ${last.text}`,
-      tokens: prior.tokens + last.tokens,
-      index: prior.index,
-    });
+  // Join a tiny last chunk to the one before, without repeating what they share.
+  if (windows.length >= 2 && total(windows.at(-1)!.spans) < minTokens) {
+    const last = windows.pop()!;
+    windows.at(-1)!.spans.push(...last.spans.slice(last.carried));
   }
 
-  return chunks.map((c, i) => ({ ...c, index: i }));
+  return windows.map((w, index) => ({
+    text: w.spans.map((s) => s.text).join(' '),
+    tokens: total(w.spans),
+    index,
+  }));
 }
 
 /**

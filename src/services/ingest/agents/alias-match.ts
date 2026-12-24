@@ -12,6 +12,9 @@
  *   3. Collapse matches to one row per phone, keeping the longest matching
  *      alias (more specific beats more general: "Pixel 9 Pro XL" wins over
  *      "Pixel 9 Pro").
+ *   4. Reject matches that name a different phone: the alias followed by a
+ *      variant word ("iPhone 16" in "iPhone 16 Plus"), or an alias made only of
+ *      numbers and variant words ("9 Pro") without its brand around it.
  *
  * When two or more DIFFERENT phones match, the caller is expected to invoke
  * the DisambiguatorAgent to pick the primary. When only one phone matches,
@@ -62,6 +65,67 @@ function boundaryRegex(normalisedAlias: string): RegExp {
   return new RegExp(`(?:^|[^a-z0-9+])(${escaped})(?=$|[^a-z0-9+])`, 'g');
 }
 
+/** Words that turn a model name into a different model when they follow it. */
+const VARIANT_WORDS = new Set(
+  'pro max plus ultra xl mini lite fe se fold flip edge air neo turbo'.split(' '),
+);
+/** Words a model name is built from that do not say whose it is. */
+const GENERIC_WORDS = new Set([...VARIANT_WORDS, 'phone', 'gen', 'open', 'note', 'z']);
+const MODEL_NUMBER = /^\d+[a-z]?\+?$/;
+
+/** Names under which each brand's phones are written, keyed by the first part of the slug. */
+const BRAND_WORDS: Record<string, readonly string[]> = {
+  apple: ['apple', 'iphone'],
+  asus: ['asus', 'rog', 'zenfone'],
+  google: ['google', 'pixel'],
+  motorola: ['motorola', 'moto'],
+  nothing: ['nothing', 'cmf'],
+  oneplus: ['oneplus', 'nord'],
+  samsung: ['samsung', 'galaxy'],
+  xiaomi: ['xiaomi', 'redmi', 'poco'],
+};
+/** A number right after one of these belongs to it, not to the phone the text is otherwise about. */
+const NUMBER_OWNERS = new Set([
+  ...Object.values(BRAND_WORDS).flat(),
+  'android',
+  'ios',
+  'windows',
+  'ui',
+  'oxygenos',
+  'note',
+  'fairphone',
+  'honor',
+  'huawei',
+  'infinix',
+  'nubia',
+  'oppo',
+  'realme',
+  'sony',
+  'tecno',
+  'vivo',
+  'iqoo',
+]);
+
+/**
+ * Whether an alias that is only numbers and variant words ("9 Pro") can mean this phone here. It needs the brand
+ * somewhere in the text and no other name directly before it. A bare number ("11") never can.
+ */
+function genericAliasApplies(
+  normAlias: string,
+  slug: string,
+  text: string,
+  start: number,
+): boolean {
+  const words = normAlias.split(/[ -]/);
+  if (words.some((word) => !GENERIC_WORDS.has(word) && !MODEL_NUMBER.test(word))) return true;
+  if (words.every((word) => MODEL_NUMBER.test(word))) return false;
+  const brand = slug.split('-')[0] ?? '';
+  const own = BRAND_WORDS[brand] ?? [brand];
+  if (!own.some((word) => new RegExp(`(?:^|[^a-z0-9])${word}(?![a-z])`).test(text))) return false;
+  const before = text.slice(0, start).trim().split(' ').at(-1) ?? '';
+  return own.includes(before) || !NUMBER_OWNERS.has(before);
+}
+
 export interface MatchOptions {
   /** Return at most this many distinct phones. Default 5. */
   readonly maxPhones?: number;
@@ -85,18 +149,26 @@ interface RawHit {
  * clean "S25 Ultra review" from looking like a comparison between S25 and
  * S25 Ultra.
  */
+/**
+ * One spelling per model name: "S26+" and "S26 Plus" are the same phone, and reviews drop "5G" freely
+ * ("Galaxy A36 review" is about the Galaxy A36 5G).
+ */
+function canonicalModel(normalised: string): string {
+  return normalised.replace(/(\d[a-z]?)\+/g, '$1 plus').replace(/ 5g(?![a-z0-9])/g, '');
+}
+
 export function matchAliases(
   text: string,
   aliases: readonly AliasRow[],
   opts: MatchOptions = {},
 ): AliasMatch[] {
-  const normalised = normaliseText(text);
+  const normalised = canonicalModel(normaliseText(text));
   if (!normalised) return [];
 
   // Gather every hit (with position) for every alias.
   const hits: RawHit[] = [];
   for (const row of aliases) {
-    const normAlias = normaliseAlias(row.alias);
+    const normAlias = canonicalModel(normaliseAlias(row.alias));
     if (!normAlias) continue;
     if (!normalised.includes(normAlias)) continue;
     const re = boundaryRegex(normAlias);
@@ -114,13 +186,16 @@ export function matchAliases(
     }
   }
   if (hits.length === 0) return [];
+  const named = hits.filter((h) =>
+    genericAliasApplies(h.normAlias, h.row.slug, normalised, h.start),
+  );
 
   // Suppress shorter hits that are fully contained in a longer hit from a
   // different phone. Sort by length desc so longer hits "claim" a span first.
-  hits.sort((a, b) => b.normAlias.length - a.normAlias.length);
+  named.sort((a, b) => b.normAlias.length - a.normAlias.length);
   const claimed: RawHit[] = [];
   const suppressed = new Set<RawHit>();
-  for (const h of hits) {
+  for (const h of named) {
     // If there's a strictly longer hit (different phone) whose span covers h,
     // suppress h. Same-phone hits are fine — they just confirm the match.
     const covered = claimed.find(
@@ -136,8 +211,11 @@ export function matchAliases(
 
   // Map phoneId -> best surviving hit.
   const bestByPhone = new Map<string, RawHit>();
-  for (const h of hits) {
+  for (const h of named) {
     if (suppressed.has(h)) continue;
+    // Checked after suppression, so that "S25" inside a matched "S25 Ultra" is not judged on its own.
+    const next = normalised.slice(h.end).trim().split(' ')[0] ?? '';
+    if (VARIANT_WORDS.has(next)) continue;
     const prior = bestByPhone.get(h.row.phoneId);
     if (!prior) {
       bestByPhone.set(h.row.phoneId, h);

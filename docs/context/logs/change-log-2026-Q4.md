@@ -3,6 +3,20 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Ingestion: evidence attached to the wrong phone, lost on rewrite, and repeated work
+
+Aliases that were only a number or a variant name matched other phones. Rewriting a comparison dropped the excerpts
+of its other phones. Each run fetched again what had already failed or been rejected, and a failure could be recorded
+twice with its cause cut off. Article search posed as a browser to get past a bot check, and Reddit was read through
+endpoints that refuse bots.
+
+- The matcher needs the brand before it trusts a generic alias, and does not read a variant as the base model.
+- One rule builds the excerpts of a second phone; a rewrite keeps its link; a removed source stays removed.
+- Settled candidates are skipped for a while, and each failure is recorded once with its cause.
+- Articles come from editorial feeds and hand-given URLs only, fetched with a bot User-Agent under robots.txt. Reddit
+  needs API credentials. GSMArena's review adapter is gone.
+- Chunks keep to the token target.
+
 ### 2026-12-24 — Feed watcher: channels that did not exist, silent failures, invented launch dates
 
 Most seeded YouTube channel ids did not exist and one belonged to another channel; two publication feeds were dead

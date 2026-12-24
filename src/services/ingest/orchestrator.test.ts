@@ -32,13 +32,24 @@ const candidate: SourceCandidate = {
   raw: { videoId: 'abc123' },
 };
 
+/** Nothing stored yet: no earlier runs and no known URL. */
+const emptyDb = {
+  select: () => ({
+    from: () => ({
+      where: () => Object.assign(Promise.resolve([]), { limit: async () => [] }),
+    }),
+  }),
+  insert: () => ({ values: async () => [] }),
+};
+
 function makeOrchestrator(adapter: SourceAdapter): IngestOrchestrator {
   return new IngestOrchestrator({
-    db: {} as never,
+    db: emptyDb as never,
     llm: {} as LlmProvider,
     adapters: [adapter],
     curator: null,
     disambiguator: null,
+    aliasLoader: async () => [],
   });
 }
 
@@ -126,5 +137,77 @@ describe('IngestOrchestrator unavailable sources', () => {
       { url: candidate.url, error: 'youtube exploded' },
     ]);
     expect(summary.totals.errors).toBe(1);
+  });
+
+  it('does not try again what an earlier run settled, unless asked to', async () => {
+    const past = {
+      phoneId: phone.id,
+      sourceUrl: candidate.url,
+      status: 'skipped',
+      stage: 'fetch',
+      rejectedReason: 'unusable:no transcript available not found',
+      retryAfter: null,
+      startedAt: new Date(),
+    };
+    const db = {
+      ...emptyDb,
+      select: () => ({
+        from: () => ({
+          where: () => Object.assign(Promise.resolve([past]), { limit: async () => [] }),
+        }),
+      }),
+    };
+    const fetch = vi.fn(async () => {
+      throw new NotFoundError('no transcript available');
+    });
+    const orchestrator = new IngestOrchestrator({
+      db: db as never,
+      llm: {} as LlmProvider,
+      adapters: [{ type: 'youtube', discover: async () => [candidate], fetch, chunk: vi.fn() }],
+      curator: null,
+      disambiguator: null,
+      aliasLoader: async () => [],
+    });
+
+    const skipped = await orchestrator.ingestPhone(phone);
+    expect(skipped.totals.skippedDuplicate).toBe(1);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await orchestrator.ingestPhone(phone, { retrySettled: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('links a URL stored under another phone without fetching it', async () => {
+    const linkSource = vi.fn(async () => 2);
+    const fetch = vi.fn();
+    let query = 0;
+    const db = {
+      select: () => ({
+        from: () => ({
+          where: () => {
+            query += 1;
+            // 1: earlier runs. 2: rows holding the URL. 3: this phone's link to them.
+            const rows = query === 2 ? [{ id: 'src-1', phoneId: 'phone-2', status: 'active' }] : [];
+            return Object.assign(Promise.resolve(rows), { limit: async () => rows });
+          },
+        }),
+      }),
+    };
+    const orchestrator = new IngestOrchestrator({
+      db: db as never,
+      llm: {} as LlmProvider,
+      adapters: [{ type: 'youtube', discover: async () => [candidate], fetch, chunk: vi.fn() }],
+      curator: null,
+      disambiguator: null,
+      aliasLoader: async () => [],
+    });
+    (orchestrator as unknown as { writer: unknown }).writer = { linkSource };
+
+    const summary = await orchestrator.ingestPhone(phone);
+    expect(summary.totals).toMatchObject({ sourcesWritten: 1, chunksWritten: 2, fetched: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(linkSource).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceId: 'src-1', primaryPhoneId: 'phone-2', phoneId: phone.id }),
+    );
   });
 });

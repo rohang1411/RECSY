@@ -3,12 +3,12 @@
  * Phase 2 end-to-end acceptance smoke test.
  *
  * Verifies the full ingestion pipeline:
- *   1. Article adapter discovers+fetches the target URL.
+ *   1. Article adapter fetches the target URL.
  *   2. Chunker produces ≥ 1 chunk.
  *   3. Embedder returns 768-dim vectors and persists them.
  *   4. `sources` + `chunks` rows exist and are well-formed.
  *   5. A second identical ingestion is recognised as unchanged
- *      (`ingest_runs.status = 'skipped'`, no new chunks inserted).
+ *      without being fetched again (`ingest_runs.status = 'skipped'`, no new chunks).
  *
  * Defaults: ingest the Wikipedia page for the Pixel 9 Pro XL against the
  * seeded `google-pixel-9-pro-xl` phone. Wikipedia is paywall-free, stable,
@@ -25,6 +25,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 
 import { getDb } from '../src/services/db/client';
+import { makeDbAliasLoader } from '../src/services/ingest/agents/alias-loader';
 import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import { chunks, ingestRuns, phones, sources } from '../src/services/db/schema';
 import { ArticleAdapter, IngestOrchestrator } from '../src/services/ingest';
@@ -99,6 +100,7 @@ async function main(): Promise<void> {
     db,
     llm,
     adapters: [new ArticleAdapter()],
+    aliasLoader: makeDbAliasLoader(db),
   });
 
   const checks: Check[] = [];
@@ -138,6 +140,7 @@ async function main(): Promise<void> {
     },
     {
       adapterTypes: ['article'],
+      retrySettled: true,
       candidatesByType: {
         article: [
           {
@@ -174,7 +177,6 @@ async function main(): Promise<void> {
       id: sources.id,
       contentHash: sources.contentHash,
       status: sources.status,
-      lastFetchedAt: sources.lastFetchedAt,
     })
     .from(sources)
     .where(and(eq(sources.phoneId, phoneId), eq(sources.url, args.url)))
@@ -237,7 +239,6 @@ async function main(): Promise<void> {
 
   // --- Pass 2: idempotent re-ingest ----------------------------------------
   console.log(`[ingest:smoke] pass 2 (re-run) → ${args.url}`);
-  const priorLastFetchedAt = sourceRows[0]!.lastFetchedAt;
   const pass2 = await orchestrator.ingestPhone(
     {
       id: phoneId,
@@ -248,6 +249,7 @@ async function main(): Promise<void> {
     },
     {
       adapterTypes: ['article'],
+      retrySettled: true,
       candidatesByType: {
         article: [
           {
@@ -286,19 +288,11 @@ async function main(): Promise<void> {
     detail: `before=${chunkRows.length} after=${chunkCountAfter[0]?.count ?? '?'}`,
   });
 
-  // last_fetched_at MUST advance (the skip path still bumps it).
-  const sourceAfter = await db
-    .select({ lastFetchedAt: sources.lastFetchedAt })
-    .from(sources)
-    .where(eq(sources.id, sourceId))
-    .limit(1);
-  const advanced =
-    sourceAfter[0] !== undefined &&
-    sourceAfter[0].lastFetchedAt.getTime() > priorLastFetchedAt.getTime();
+  // A stored URL is skipped before the network: see the orchestrator.
   checks.push({
-    name: 'last_fetched_at advanced on skip',
-    ok: advanced,
-    detail: advanced ? 'yes' : 'no (expected a bump)',
+    name: 'pass 2 — page not fetched again',
+    ok: pass2Summary.fetched === 0,
+    detail: `fetched=${pass2Summary.fetched}`,
   });
 
   // --- Ingest-runs telemetry -----------------------------------------------

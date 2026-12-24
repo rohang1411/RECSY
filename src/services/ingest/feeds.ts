@@ -14,6 +14,8 @@ import { DOMParser } from 'linkedom';
 import { parseYouTubeRss } from './adapters/youtube-channel';
 import { decodeEntities } from './entities';
 
+import { BOT_USER_AGENT } from './http';
+
 export interface FeedEntry {
   readonly url: string;
   readonly title: string;
@@ -39,7 +41,6 @@ export interface FetchFeedOptions {
 }
 
 // GSMArena and others answer a longer agent string with a redirect loop.
-const USER_AGENT = 'RECSYBot/1.0';
 
 function parseDate(value: string | null | undefined): Date | null {
   if (!value) return null;
@@ -90,7 +91,7 @@ async function attempt(options: FetchFeedOptions): Promise<FeedResult> {
   try {
     const res = await fetchImpl(options.url, {
       headers: {
-        'User-Agent': USER_AGENT,
+        'User-Agent': BOT_USER_AGENT,
         Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml',
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),

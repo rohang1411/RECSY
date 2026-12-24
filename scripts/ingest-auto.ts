@@ -28,7 +28,6 @@ import { classifyIngestOutcome } from '../src/services/ingest/outcome';
 import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import {
   ArticleAdapter,
-  GsmArenaAdapter,
   IngestOrchestrator,
   RedditAdapter,
   YouTubeChannelAdapter,
@@ -256,24 +255,12 @@ async function main(): Promise<void> {
   const aliases = await aliasLoader();
 
   const adapters = [
-    new GsmArenaAdapter({
-      http,
-      getPhoneRawJson: async (phone) => {
-        const rows = await db
-          .select({ specJson: phones.specJson })
-          .from(phones)
-          .where(eq(phones.id, phone.id))
-          .limit(1);
-        const raw = rows[0]?.specJson as { gsmarenaUrl?: string } | null | undefined;
-        return raw ?? null;
-      },
-    }),
     new YouTubeChannelAdapter({
       http,
       creators,
       aliases,
     }),
-    new ArticleAdapter(),
+    new ArticleAdapter({ http }),
     new RedditAdapter({
       subredditProfiles: subs,
       oauth:
@@ -376,6 +363,7 @@ async function main(): Promise<void> {
   );
 
   let successes = 0;
+  let unchanged = 0;
   let failures = 0;
   let empty = 0;
   let outOfStorage = false;
@@ -511,7 +499,7 @@ async function main(): Promise<void> {
             })
             .where(eq(phones.id, phone.id));
         }
-        if (wroteContent || lastIngestStatus === 'success') {
+        if (wroteContent) {
           // Nudge scorecard schedule — re-score 24h after fresh ingestion
           // Only bring forward, never push back a sooner deadline.
           if (summary.totals.chunksWritten > 0) {
@@ -530,6 +518,9 @@ async function main(): Promise<void> {
               );
           }
           successes += 1;
+        } else if (lastIngestStatus === 'success') {
+          // Nothing new, nothing wrong: the phone already has evidence.
+          unchanged += 1;
         } else {
           empty += 1;
           logger.warn(
@@ -575,10 +566,10 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `[ingest:auto] done successes=${successes} empty=${empty} failures=${failures} total=${picked.length}`,
+    `[ingest:auto] done successes=${successes} unchanged=${unchanged} empty=${empty} failures=${failures} total=${picked.length}`,
   );
   const shouldFail =
-    outOfStorage || (failures > 0 && successes === 0 && empty === 0)
+    outOfStorage || (failures > 0 && successes + unchanged + empty === 0)
       ? true
       : args.failOnZeroSuccess && successes === 0 && picked.length > 0
         ? true

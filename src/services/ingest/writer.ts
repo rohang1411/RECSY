@@ -3,14 +3,16 @@
  *
  * Responsibilities:
  *   1. Upsert the `sources` row keyed by `(phone_id, url)`. If the existing
- *      row's `content_hash` matches the candidate's hash, this is a no-op
- *      and the writer returns `{ skipped: true }` — the caller should NOT
- *      re-embed or re-insert chunks.
+ *      row's `content_hash` matches the candidate's hash, or the row was removed
+ *      on purpose, this is a no-op and the writer returns `{ skipped: true }` —
+ *      the caller should NOT re-embed or re-insert chunks.
  *   2. Otherwise, sync the source's chunks atomically by content hash (Plan 35
  *      WP-05): rows whose hash is unchanged keep their ID (and embedding when none
  *      is supplied), new hashes are inserted, and rows that disappeared are marked
  *      `retired` instead of being deleted.
- *   3. Append an `ingest_runs` row capturing per-source telemetry.
+ *   3. Link other phones the source is about. A phone is linked only while it has
+ *      at least one excerpt that names it, and a rewrite keeps the links already there.
+ *   4. Append an `ingest_runs` row capturing per-source telemetry.
  *
  * All DB work for a single source happens in one transaction so a partial
  * failure leaves no half-written state.
@@ -21,9 +23,10 @@ import { chunks, ingestRuns, phones, sourcePhoneLinks, sources } from '@/service
 import { logger } from '@/services/logger';
 
 import type { getDb } from '../db/client';
-import { matchAliases, type AliasRow } from './agents/alias-match';
+import type { AliasRow } from './agents/alias-match';
 import { CHUNK_EMBEDDING_VERSION } from './chunking';
-import { classifyIngestError, computeRetryAfter } from './error-classify';
+import { secondaryChunkRows } from './comparison-chunks';
+import { describeIngestError } from './error-classify';
 import { chunkContentHashes } from './hashing';
 import type { IngestErrorCode, IngestStage, RawChunk, RawSource, SourceType } from './types';
 
@@ -90,6 +93,31 @@ export interface ChunkSyncPlan {
   }[];
   /** IDs of active rows that are no longer produced. */
   readonly retire: readonly string[];
+}
+
+/** `rows` with each reused vector filled in from the stored row, so that copies of them have one. */
+async function withStoredVectors(
+  tx: Tx,
+  sourceId: string,
+  phoneId: string,
+  rows: readonly (typeof chunks.$inferInsert)[],
+): Promise<readonly (typeof chunks.$inferInsert)[]> {
+  if (!rows.some((row) => row.embedding === EMBEDDING_REUSE)) return rows;
+  const stored = await tx
+    .select({
+      rawExcerpt: chunks.rawExcerpt,
+      embedding: chunks.embedding,
+      embeddingModel: chunks.embeddingModel,
+    })
+    .from(chunks)
+    .where(and(eq(chunks.sourceId, sourceId), eq(chunks.phoneId, phoneId)));
+  const byExcerpt = new Map(stored.map((r) => [r.rawExcerpt, r]));
+  return rows.map((row) => {
+    if (row.embedding !== EMBEDDING_REUSE) return row;
+    const donor = byExcerpt.get(row.rawExcerpt ?? null);
+    if (!donor) return row;
+    return { ...row, embedding: donor.embedding, embeddingModel: donor.embeddingModel };
+  });
 }
 
 /** Pure decision step of {@link syncChunks}: compares existing rows to the new set by hash. */
@@ -197,7 +225,19 @@ export interface WriteResult {
   readonly skipped: boolean;
   readonly sourceId: string;
   readonly chunkCount: number;
-  readonly reason?: 'unchanged-content';
+  readonly reason?: 'unchanged-content' | 'source-removed';
+}
+
+export interface LinkSourceInput {
+  readonly sourceId: string;
+  readonly primaryPhoneId: string;
+  readonly phoneId: string;
+  readonly aliases: readonly AliasRow[];
+  readonly adapterName: string;
+  readonly url: string;
+  readonly title: string;
+  readonly tier?: 'hot' | 'warm' | 'cold' | null;
+  readonly discoveryStrategy?: string | null;
 }
 
 export class IngestionWriter {
@@ -229,7 +269,7 @@ export class IngestionWriter {
       return await this.db.transaction(async (tx) => {
         // 1. Look for an existing source by (phone_id, url).
         const existing = await tx
-          .select({ id: sources.id, contentHash: sources.contentHash })
+          .select({ id: sources.id, contentHash: sources.contentHash, status: sources.status })
           .from(sources)
           .where(sql`${sources.phoneId} = ${phoneId} and ${sources.url} = ${url}`)
           .limit(1);
@@ -271,9 +311,16 @@ export class IngestionWriter {
           publishedPrecision: enrichment?.publishedPrecision ?? null,
         };
 
-        // 2. If hash matches → bump lastFetchedAt only and return early.
+        // 2. Unchanged, or removed on purpose → bump lastFetchedAt only and return early. A removed row was
+        // taken out by an operator (wrong phone, archived duplicate); finding the URL again must not restore it.
         const prior = existing[0];
-        if (prior && prior.contentHash === raw.contentHash) {
+        const reason =
+          prior?.status === 'removed'
+            ? ('source-removed' as const)
+            : prior && prior.contentHash === raw.contentHash
+              ? ('unchanged-content' as const)
+              : null;
+        if (prior && reason) {
           const finishedAt = new Date();
           await tx
             .update(sources)
@@ -288,7 +335,7 @@ export class IngestionWriter {
             chunksCreated: 0,
             tier: tier ?? null,
             discoveryStrategy: discoveryStrategy ?? null,
-            rejectedReason: 'unchanged-content',
+            rejectedReason: reason,
             stage: 'write',
             errorCode: null,
             retryAfter: null,
@@ -298,12 +345,7 @@ export class IngestionWriter {
             durationMs: finishedAt.getTime() - startedAt.getTime(),
           });
 
-          return {
-            skipped: true,
-            sourceId: prior.id,
-            chunkCount: 0,
-            reason: 'unchanged-content' as const,
-          };
+          return { skipped: true, sourceId: prior.id, chunkCount: 0, reason };
         }
 
         // 3. Upsert source row.
@@ -341,109 +383,83 @@ export class IngestionWriter {
         const sourceId = upserted.id;
 
         // 4. Sync chunks for this source by content hash (never delete; retire instead).
-        let totalChunksInserted = 0;
-        if (preparedChunks.length > 0) {
-          const chunksToInsert: Array<typeof chunks.$inferInsert> = preparedChunks.map((pc) => ({
-            sourceId,
-            phoneId,
-            chunkIndex: pc.raw.chunkIndex,
-            text: pc.raw.rawExcerpt ?? pc.raw.text,
-            rawExcerpt: pc.raw.rawExcerpt ?? pc.raw.text,
-            contextualPreamble: pc.raw.contextualPreamble ?? null,
-            embeddingVersion: CHUNK_EMBEDDING_VERSION,
-            startTs: pc.raw.startTs ?? null,
-            endTs: pc.raw.endTs ?? null,
-            anchor: pc.raw.anchor ?? null,
-            tokens: pc.raw.tokens,
-            embedding: pc.embedding ? [...pc.embedding] : EMBEDDING_REUSE,
-            embeddingModel,
-            metadata: (pc.raw.metadata ?? {}) as Record<string, unknown>,
-          }));
+        const primaryRows: Array<typeof chunks.$inferInsert> = preparedChunks.map((pc) => ({
+          sourceId,
+          phoneId,
+          chunkIndex: pc.raw.chunkIndex,
+          text: pc.raw.rawExcerpt ?? pc.raw.text,
+          rawExcerpt: pc.raw.rawExcerpt ?? pc.raw.text,
+          contextualPreamble: pc.raw.contextualPreamble ?? null,
+          embeddingVersion: CHUNK_EMBEDDING_VERSION,
+          startTs: pc.raw.startTs ?? null,
+          endTs: pc.raw.endTs ?? null,
+          anchor: pc.raw.anchor ?? null,
+          tokens: pc.raw.tokens,
+          embedding: pc.embedding ? [...pc.embedding] : EMBEDDING_REUSE,
+          embeddingModel,
+          metadata: (pc.raw.metadata ?? {}) as Record<string, unknown>,
+        }));
 
-          // Entity-Constrained Chunk Association for secondary phone links
-          if (
-            secondaryPhoneLinks &&
-            secondaryPhoneLinks.length > 0 &&
-            aliases &&
-            aliases.length > 0
-          ) {
-            const primarySlug = primaryPhoneSlug ?? 'primary';
-            for (const sec of secondaryPhoneLinks) {
-              if (sec.relevance != null && Number(sec.relevance) < 0.5) continue;
-              const secAliases = aliases.filter((a) => a.phoneId === sec.phoneId);
-              if (secAliases.length === 0) continue;
+        // 5. Other phones: the ones found in this run and the ones linked before. Dropping an earlier link here
+        // would retire that phone's evidence each time the main review is edited.
+        const earlier = await tx
+          .select({ phoneId: sourcePhoneLinks.phoneId, relevance: sourcePhoneLinks.relevance })
+          .from(sourcePhoneLinks)
+          .where(
+            and(eq(sourcePhoneLinks.sourceId, sourceId), eq(sourcePhoneLinks.role, 'secondary')),
+          );
+        const wanted = new Map<string, number | null>(
+          earlier.map((l) => [l.phoneId, l.relevance === null ? null : Number(l.relevance)]),
+        );
+        for (const link of secondaryPhoneLinks ?? [])
+          wanted.set(link.phoneId, link.relevance ?? null);
+        wanted.delete(phoneId);
 
-              for (const pc of preparedChunks) {
-                if (matchAliases(pc.raw.text, secAliases).length > 0) {
-                  chunksToInsert.push({
-                    sourceId,
-                    phoneId: sec.phoneId,
-                    chunkIndex: pc.raw.chunkIndex,
-                    text: pc.raw.rawExcerpt ?? pc.raw.text,
-                    rawExcerpt: pc.raw.rawExcerpt ?? pc.raw.text,
-                    embeddingVersion: CHUNK_EMBEDDING_VERSION,
-                    contextualPreamble: `[COMPARISON EXCERPT: Comparing ${primarySlug} vs Secondary Reference]`,
-                    startTs: pc.raw.startTs ?? null,
-                    endTs: pc.raw.endTs ?? null,
-                    anchor: pc.raw.anchor ?? null,
-                    tokens: pc.raw.tokens,
-                    embedding: pc.embedding ? [...pc.embedding] : EMBEDDING_REUSE, // Reuses the precomputed vector; 0 extra LLM calls.
-                    embeddingModel,
-                    metadata: {
-                      ...((pc.raw.metadata ?? {}) as Record<string, unknown>),
-                      role: 'secondary',
-                      comparisonPrimarySubject: primarySlug,
-                    },
-                  });
-                }
-              }
-            }
+        const secondaryRows: Array<typeof chunks.$inferInsert> = [];
+        const linked: Array<{ phoneId: string; relevance: number | null }> = [];
+        if (wanted.size > 0 && aliases && aliases.length > 0) {
+          const donors = await withStoredVectors(tx, sourceId, phoneId, primaryRows);
+          for (const [otherId, relevance] of wanted) {
+            if (relevance !== null && relevance < 0.5) continue;
+            const rows = secondaryChunkRows({
+              primaryRows: donors,
+              phoneId: otherId,
+              aliases,
+              primarySlug: primaryPhoneSlug ?? 'primary',
+            });
+            if (rows.length === 0) continue;
+            secondaryRows.push(...rows);
+            linked.push({ phoneId: otherId, relevance });
           }
-
-          totalChunksInserted = await syncChunks(tx, sourceId, chunksToInsert);
-        } else {
-          totalChunksInserted = await syncChunks(tx, sourceId, []);
         }
 
-        // 5. Replace source_phone_links for this source atomically. One row
-        // for the primary phone (role=primary) + one per secondary.
-        const linkRows: Array<{
-          sourceId: string;
-          phoneId: string;
-          role: 'primary' | 'secondary';
-          relevance: string | null;
-        }> = [
+        const totalChunksInserted = await syncChunks(tx, sourceId, [
+          ...primaryRows,
+          ...secondaryRows,
+        ]);
+
+        // 6. Replace source_phone_links for this source atomically: the primary plus each phone with excerpts.
+        await tx.delete(sourcePhoneLinks).where(eq(sourcePhoneLinks.sourceId, sourceId));
+        await tx.insert(sourcePhoneLinks).values([
           {
             sourceId,
             phoneId,
-            role: 'primary',
+            role: 'primary' as const,
             relevance: primaryRelevance != null ? String(primaryRelevance) : null,
           },
-        ];
-        const seenLinkPhones = new Set([phoneId]);
-        for (const link of secondaryPhoneLinks ?? []) {
-          if (seenLinkPhones.has(link.phoneId)) continue;
-          seenLinkPhones.add(link.phoneId);
-          linkRows.push({
+          ...linked.map((link) => ({
             sourceId,
             phoneId: link.phoneId,
-            role: 'secondary',
+            role: 'secondary' as const,
             relevance: link.relevance != null ? String(link.relevance) : null,
-          });
-        }
-        await tx.delete(sourcePhoneLinks).where(eq(sourcePhoneLinks.sourceId, sourceId));
-        if (linkRows.length > 0) {
-          await tx.insert(sourcePhoneLinks).values(linkRows);
-        }
+          })),
+        ]);
 
-        // 6. Invalidate scorecard for primary and linked secondary phones
-        const phonesToNudge = [phoneId, ...(secondaryPhoneLinks ?? []).map((s) => s.phoneId)];
-        if (phonesToNudge.length > 0) {
-          await tx
-            .update(phones)
-            .set({ nextScorecardAt: sql`now()`, updatedAt: sql`now()` })
-            .where(inArray(phones.id, phonesToNudge));
-        }
+        // 7. Re-score every phone whose evidence may have changed, including ones that just lost it.
+        await tx
+          .update(phones)
+          .set({ nextScorecardAt: sql`now()`, updatedAt: sql`now()` })
+          .where(inArray(phones.id, [phoneId, ...wanted.keys()]));
 
         const finishedAt = new Date();
         await tx.insert(ingestRuns).values({
@@ -466,31 +482,83 @@ export class IngestionWriter {
         return { skipped: false, sourceId, chunkCount: totalChunksInserted };
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.log.error({ url, err: message }, 'writer transaction failed');
-      const errorCode = classifyIngestError(err);
-      // Best-effort failure record (outside the failed transaction).
-      try {
-        await this.db.insert(ingestRuns).values({
-          adapter: adapterName,
-          phoneId,
-          sourceUrl: url,
-          status: 'failed',
-          chunksCreated: 0,
-          error: message.slice(0, 2_000),
-          stage: 'write',
-          errorCode,
-          retryAfter: computeRetryAfter(errorCode),
-          candidateTitle: raw.candidate.title,
-          startedAt,
-          finishedAt: new Date(),
-          durationMs: Date.now() - startedAt.getTime(),
-        });
-      } catch {
-        // ignore — DB likely unavailable
-      }
+      // The caller records the failed run, once, with the underlying cause.
+      this.log.error({ url, err: describeIngestError(err) }, 'writer transaction failed');
       throw err;
     }
+  }
+
+  /**
+   * Gives `phoneId` the excerpts of a source that is already stored under another phone. No network and no model
+   * call. Returns 0, and links nothing, when the source never names the phone.
+   */
+  async linkSource(input: LinkSourceInput): Promise<number> {
+    const { sourceId, primaryPhoneId, phoneId } = input;
+    const startedAt = new Date();
+    return this.db.transaction(async (tx) => {
+      const primaryRows = await tx
+        .select()
+        .from(chunks)
+        .where(
+          and(
+            eq(chunks.sourceId, sourceId),
+            eq(chunks.phoneId, primaryPhoneId),
+            eq(chunks.status, 'active'),
+          ),
+        );
+      const [primary] = await tx
+        .select({ slug: phones.slug })
+        .from(phones)
+        .where(eq(phones.id, primaryPhoneId))
+        .limit(1);
+      const rows = secondaryChunkRows({
+        primaryRows,
+        phoneId,
+        aliases: input.aliases,
+        primarySlug: primary?.slug ?? 'primary',
+      });
+      const run = {
+        adapter: input.adapterName,
+        phoneId,
+        sourceUrl: input.url,
+        candidateTitle: input.title,
+        tier: input.tier ?? null,
+        discoveryStrategy: input.discoveryStrategy ?? null,
+        stage: 'write' as const,
+        startedAt,
+        finishedAt: new Date(),
+        durationMs: Date.now() - startedAt.getTime(),
+      };
+      if (rows.length === 0) {
+        await tx
+          .insert(ingestRuns)
+          .values({ ...run, status: 'skipped', chunksCreated: 0, rejectedReason: 'no-mention' });
+        return 0;
+      }
+
+      await tx
+        .insert(sourcePhoneLinks)
+        .values({ sourceId, phoneId, role: 'secondary', relevance: '0.80' })
+        .onConflictDoNothing();
+      // Content-addressed (Plan 35 WP-05): linking again reactivates the same rows instead of copying them.
+      const hashes = chunkContentHashes(
+        sourceId,
+        rows.map((r) => ({ phoneId, rawExcerpt: r.rawExcerpt ?? r.text })),
+      );
+      await tx
+        .insert(chunks)
+        .values(rows.map((r, i) => ({ ...r, contentHash: hashes[i]!, status: 'active' as const })))
+        .onConflictDoUpdate({
+          target: [chunks.sourceId, chunks.contentHash],
+          set: { status: 'active', retiredAt: null },
+        });
+      await tx
+        .update(phones)
+        .set({ nextScorecardAt: sql`now()`, updatedAt: sql`now()` })
+        .where(eq(phones.id, phoneId));
+      await tx.insert(ingestRuns).values({ ...run, status: 'success', chunksCreated: rows.length });
+      return rows.length;
+    });
   }
 
   /**
