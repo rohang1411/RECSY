@@ -30,6 +30,20 @@ interface SourceAdapter {
 Stages are deliberately fine-grained so adapters are unit-testable against
 fixtures without a network or an LLM.
 
+### Catalog spec rules
+
+These decide what a phone's `spec_json` may hold.
+
+- **Sourced facts win.** `src/services/catalog/verified-specs.json` records values checked against cited sources.
+  They are applied by every write (flagship sync, promotion, seed) and by `pnpm catalog:apply-verified`, which the
+  catalog refresh workflow runs after promotion. Add a source with every value you change.
+- **Unknown stays unknown.** No extractor writes `false`, `0` or a guess for something its source does not state.
+  `rear_cameras_complete` is set only from checked facts; without it, a missing telephoto is not a "no".
+- **One model per value.** Wikipedia infoboxes that cover a series are narrowed to the asked model
+  (`adapters/infobox-variants.ts`) before any parser or model reads them.
+- **Writes merge, they do not replace.** A refresh never erases a stored value with an empty one, and the flagship
+  registry only inserts phones that do not exist.
+
 ### Per-adapter specifics
 
 - **YouTube** (`adapters/youtube.ts`). Uses `youtubei.js` (Innertube — no

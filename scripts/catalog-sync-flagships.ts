@@ -1,9 +1,8 @@
 #!/usr/bin/env tsx
 /**
- * Sync canonical mainstream flagships into RECSY database.
+ * Add canonical mainstream flagships that are missing from the database.
  *
- * Ensures all top devices from Apple, Samsung, Google, OnePlus, Nothing, etc.
- * from the past 3-4 years are guaranteed to be present with verified specifications.
+ * Existing phones are not changed; `catalog-apply-verified.ts` corrects stored values.
  *
  * Usage:
  *   pnpm catalog:sync-flagships
@@ -28,7 +27,7 @@ async function main(): Promise<void> {
   const result = await syncMissingFlagships(db);
 
   console.log(
-    `[catalog:sync-flagships] Done. Added: ${result.added.length} | Verified/Updated: ${result.updated.length}`,
+    `[catalog:sync-flagships] Done. Added: ${result.added.length} | Already present: ${result.existing.length}`,
   );
   if (result.added.length > 0) {
     console.log('Newly added flagships:');

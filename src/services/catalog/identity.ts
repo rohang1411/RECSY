@@ -61,6 +61,36 @@ export function buildCanonicalKey(input: CanonicalKeyInput): string {
   return `${brand}:${model}:${year}`;
 }
 
+/** Legal and holding-company names that sources give for a phone brand. */
+const BRAND_ALIASES = new Map([
+  ['apple inc', 'Apple'],
+  ['google llc', 'Google'],
+  ['motorola mobility', 'Motorola'],
+  ['nothing technology', 'Nothing'],
+  ['samsung electronics', 'Samsung'],
+  ['sony group', 'Sony'],
+  ['sony group corporation', 'Sony'],
+  ['xiaomi corporation', 'Xiaomi'],
+]);
+
+/**
+ * The brand name buyers use, with a repeated brand removed from the model ("Sony Group" + "Sony Xperia 5 V" is
+ * Sony "Xperia 5 V"). Every promotion goes through this, whatever the source.
+ */
+export function canonicalBrandModel(
+  brand: string,
+  model: string,
+): { brand: string; model: string } {
+  const name = BRAND_ALIASES.get(normalizeIdentityText(brand)) ?? brand.trim();
+  let rest = model.trim();
+  for (const prefix of [brand.trim(), name]) {
+    if (rest.toLowerCase().startsWith(`${prefix.toLowerCase()} `)) {
+      rest = rest.slice(prefix.length + 1).trim();
+    }
+  }
+  return { brand: name, model: rest || model.trim() };
+}
+
 export function buildPhoneSlug(brand: string, model: string): string {
   return `${slugifyCatalogPart(brand)}-${stripConfigurationTokens(model).replace(/\s+/g, '-')}`;
 }

@@ -11,6 +11,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { PhoneSpecSchema, type PhoneSpec } from '@/features/phones/schema';
 import { phones, phoneAliases, catalogCandidates } from '@/services/db/schema';
 import { buildCanonicalKey } from './identity';
+import { applyVerifiedSpec, verifiedEntry } from './verified-specs';
 import { stableCandidateKey } from './snapshots';
 import { hashJson } from './snapshots';
 
@@ -1517,65 +1518,63 @@ export const CANONICAL_FLAGSHIPS: readonly CanonicalFlagshipEntry[] = [
 ];
 
 /**
- * Audit the database against canonical mainstream flagships and backfill any missing ones.
+ * The registry entry as it is written: its own values with the phone's verified facts on top. The hand-written
+ * entries above are only a starting point; several were wrong, which is why the facts win.
+ */
+export function flagshipRow(entry: CanonicalFlagshipEntry) {
+  const facts = verifiedEntry(entry.slug);
+  const spec = PhoneSpecSchema.parse(applyVerifiedSpec(entry.slug, entry.spec));
+  const brand = facts?.brand ?? entry.brand;
+  const model = facts?.model ?? entry.model;
+  const launchDate = facts?.launchDate ?? entry.launchDate;
+  const msrpUsd = facts?.msrpUsd === undefined ? entry.msrpUsd : facts.msrpUsd.toFixed(2);
+  return {
+    slug: entry.slug,
+    brand,
+    model,
+    variant: entry.variant ?? null,
+    tagline: entry.tagline,
+    launchDate: new Date(launchDate),
+    msrpUsd,
+    imageUrl: `/phones/${entry.slug}.jpg`,
+    mediaStatus: 'missing' as const,
+    status: 'active' as const,
+    specJson: spec as unknown as Record<string, unknown>,
+    regionAvailability: [...entry.regionAvailability],
+    canonicalKey: buildCanonicalKey({ brand, model, launchDate }),
+  };
+}
+
+/**
+ * Add the canonical flagships that are missing and stage a completed promotion record for each.
  *
- * Safe to re-run idempotently: uses `onConflictDoUpdate` on `phones.slug` and
- * stages a completed promotion record into `catalog_candidates`.
+ * A phone that already exists is left as it is. This used to overwrite its spec, price and launch date with the
+ * registry's values on every catalog run, undoing whatever a better source had written.
  */
 export async function syncMissingFlagships<
   TSchema extends Record<string, unknown> = Record<string, never>,
->(db: PostgresJsDatabase<TSchema>): Promise<{ added: string[]; updated: string[] }> {
+>(db: PostgresJsDatabase<TSchema>): Promise<{ added: string[]; existing: string[] }> {
   const existingPhones = await db.select({ id: phones.id, slug: phones.slug }).from(phones);
-  const existingSlugs = new Set(existingPhones.map((p) => p.slug));
+  const idBySlug = new Map(existingPhones.map((p) => [p.slug, p.id]));
 
   const added: string[] = [];
-  const updated: string[] = [];
+  const existing: string[] = [];
 
   for (const entry of CANONICAL_FLAGSHIPS) {
-    const isNew = !existingSlugs.has(entry.slug);
+    let phoneId = idBySlug.get(entry.slug);
 
-    const [upsertedPhone] = await db
-      .insert(phones)
-      .values({
-        slug: entry.slug,
-        brand: entry.brand,
-        model: entry.model,
-        variant: entry.variant ?? null,
-        tagline: entry.tagline,
-        launchDate: new Date(entry.launchDate),
-        msrpUsd: entry.msrpUsd,
-        imageUrl: `/phones/${entry.slug}.jpg`,
-        mediaStatus: 'missing',
-        status: 'active',
-        specJson: entry.spec as unknown as Record<string, unknown>,
-        regionAvailability: [...entry.regionAvailability],
-        canonicalKey: buildCanonicalKey({
-          brand: entry.brand,
-          model: entry.model,
-          launchDate: entry.launchDate,
-        }),
-      })
-      .onConflictDoUpdate({
-        target: phones.slug,
-        set: {
-          brand: sql`excluded.brand`,
-          model: sql`excluded.model`,
-          variant: sql`excluded.variant`,
-          tagline: sql`excluded.tagline`,
-          launchDate: sql`excluded.launch_date`,
-          msrpUsd: sql`excluded.msrp_usd`,
-          specJson: sql`excluded.spec_json`,
-          regionAvailability: sql`excluded.region_availability`,
-          canonicalKey: sql`excluded.canonical_key`,
-          updatedAt: sql`now()`,
-        },
-      })
-      .returning({ id: phones.id });
-
-    if (!upsertedPhone) continue;
-
-    if (isNew) added.push(entry.slug);
-    else updated.push(entry.slug);
+    if (phoneId) {
+      existing.push(entry.slug);
+    } else {
+      const [inserted] = await db
+        .insert(phones)
+        .values(flagshipRow(entry))
+        .onConflictDoNothing({ target: phones.slug })
+        .returning({ id: phones.id });
+      if (!inserted) continue;
+      phoneId = inserted.id;
+      added.push(entry.slug);
+    }
 
     // Register aliases in phone_aliases
     if (entry.aliases.length > 0) {
@@ -1583,7 +1582,7 @@ export async function syncMissingFlagships<
         .insert(phoneAliases)
         .values(
           entry.aliases.map((a) => ({
-            phoneId: upsertedPhone.id,
+            phoneId,
             alias: a.alias,
             priority: a.priority ?? 50,
           })),
@@ -1624,14 +1623,14 @@ export async function syncMissingFlagships<
         decision: 'promote',
         status: 'promoted',
         confidence: '1.00',
-        matchedPhoneId: upsertedPhone.id,
+        matchedPhoneId: phoneId,
         issueCodes: [],
         lastDecisionAt: sql`now()`,
       })
       .onConflictDoUpdate({
         target: catalogCandidates.stableKey,
         set: {
-          matchedPhoneId: upsertedPhone.id,
+          matchedPhoneId: phoneId,
           status: 'promoted',
           decision: 'promote',
           updatedAt: sql`now()`,
@@ -1642,7 +1641,7 @@ export async function syncMissingFlagships<
     await db
       .update(catalogCandidates)
       .set({
-        matchedPhoneId: upsertedPhone.id,
+        matchedPhoneId: phoneId,
         status: 'promoted',
         decision: 'matched_existing',
         issueCodes: ['matched_existing'],
@@ -1653,7 +1652,7 @@ export async function syncMissingFlagships<
       .where(
         and(
           or(
-            eq(catalogCandidates.matchedPhoneId, upsertedPhone.id),
+            eq(catalogCandidates.matchedPhoneId, phoneId),
             ilike(catalogCandidates.candidateTitle, `${entry.brand} ${entry.model}`),
             ilike(catalogCandidates.candidateTitle, entry.model),
             eq(
@@ -1670,5 +1669,5 @@ export async function syncMissingFlagships<
       );
   }
 
-  return { added, updated };
+  return { added, existing };
 }

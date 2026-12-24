@@ -1,9 +1,9 @@
 /**
  * Idempotent database seeder.
  *
- * Re-runs are safe: every insert uses `ON CONFLICT DO UPDATE` against a
- * stable natural key (slug for phones, (aspect, version) for aspect
- * definitions). Embeddings are intentionally NOT computed here — they are
+ * Re-runs are safe: reference rows use `ON CONFLICT DO UPDATE` against a stable
+ * natural key. Phones are insert-only: the starter specs are hand written, and
+ * seeding must never replace what the catalog pipeline has since corrected. Embeddings are intentionally NOT computed here — they are
  * generated lazily by the ingestion pipeline (Phase 2+) for chunks and on
  * demand for `phones.spec_embedding` (run `pnpm spec-embed:backfill` after seed).
  */
@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 import { syncMissingFlagships } from '../../src/services/catalog/flagship-registry';
+import { applyVerifiedSpec, verifiedEntry } from '../../src/services/catalog/verified-specs';
 import { aspectDefinitions, phones } from '../../src/services/db/schema';
 import { ASPECT_DEFINITION_SEEDS, validateAspectSeedWeights } from './aspect-definitions';
 import { seedCatalogSourceProfiles } from './catalog-source-profiles';
@@ -92,45 +93,32 @@ async function seedAspectDefinitions(
 async function seedPhones(
   db: PostgresJsDatabase<Record<string, never>>,
 ): Promise<SeedSummary['phones']> {
-  const rows = PHONE_SEEDS.map((seed) => ({
-    slug: seed.slug,
-    brand: seed.brand,
-    model: seed.model,
-    variant: seed.variant ?? null,
-    tagline: seed.tagline,
-    launchDate: new Date(seed.launchDate),
-    msrpUsd: seed.msrpUsd,
-    imageUrl: seed.imageUrl ?? null,
-    mediaStatus: (seed.imageUrl?.startsWith('/phones/')
-      ? 'local_ok'
-      : seed.imageUrl
-        ? 'remote_only'
-        : 'missing') as 'local_ok' | 'remote_only' | 'missing',
-    status: seed.status,
-    specJson: seed.specJson as unknown as Record<string, unknown>,
-    regionAvailability: [...seed.regionAvailability],
-  }));
+  const rows = PHONE_SEEDS.map((seed) => {
+    const facts = verifiedEntry(seed.slug);
+    return {
+      slug: seed.slug,
+      brand: facts?.brand ?? seed.brand,
+      model: facts?.model ?? seed.model,
+      variant: seed.variant ?? null,
+      tagline: seed.tagline,
+      launchDate: new Date(facts?.launchDate ?? seed.launchDate),
+      msrpUsd: facts?.msrpUsd?.toFixed(2) ?? seed.msrpUsd,
+      imageUrl: seed.imageUrl ?? null,
+      mediaStatus: (seed.imageUrl?.startsWith('/phones/')
+        ? 'local_ok'
+        : seed.imageUrl
+          ? 'remote_only'
+          : 'missing') as 'local_ok' | 'remote_only' | 'missing',
+      status: seed.status,
+      specJson: applyVerifiedSpec(seed.slug, seed.specJson as unknown as Record<string, unknown>),
+      regionAvailability: [...seed.regionAvailability],
+    };
+  });
 
   const result = await db
     .insert(phones)
     .values(rows)
-    .onConflictDoUpdate({
-      target: phones.slug,
-      set: {
-        brand: sql`excluded.brand`,
-        model: sql`excluded.model`,
-        variant: sql`excluded.variant`,
-        tagline: sql`excluded.tagline`,
-        launchDate: sql`excluded.launch_date`,
-        msrpUsd: sql`excluded.msrp_usd`,
-        imageUrl: sql`excluded.image_url`,
-        mediaStatus: sql`case when phones.media_status = 'local_ok' and (excluded.image_url is null or excluded.image_url not like '/phones/%') then phones.media_status else excluded.media_status end`,
-        status: sql`excluded.status`,
-        specJson: sql`excluded.spec_json`,
-        regionAvailability: sql`excluded.region_availability`,
-        updatedAt: sql`now()`,
-      },
-    })
+    .onConflictDoNothing({ target: phones.slug })
     .returning({ id: phones.id });
 
   return { upserted: result.length };

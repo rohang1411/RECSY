@@ -190,3 +190,38 @@ describe('form factor limits with missing values', () => {
     expect(out.picks[0]!.unconfirmedMustHaves).toEqual(['weight under 200 g']);
   });
 });
+
+describe('evidence for a feature', () => {
+  it('does not read a denial in a highlight as the feature', () => {
+    const p = phone('d', {
+      highlights: ['No headphone jack', 'ships without a microSD card slot'],
+    });
+    expect(featureStatus(p, 'headphone_jack')).toBe('unknown');
+    expect(featureStatus(p, 'microsd_slot')).toBe('unknown');
+  });
+
+  it('trusts an explicit spec value over highlight text', () => {
+    const p = phone('e', {
+      highlights: ['headphone jack adapter in the box', 'wireless charging stand compatible'],
+      connectivity: { jack_3_5mm: false, network_5g: false },
+      charging: { wireless_w: 0 },
+      chipset: 'Dimensity 7025',
+    });
+    expect(featureStatus(p, 'headphone_jack')).toBe('no');
+    expect(featureStatus(p, 'wireless_charging')).toBe('no');
+    expect(featureStatus(p, 'network_5g')).toBe('no');
+  });
+
+  it('says there is no telephoto only when the camera list is complete', () => {
+    const rear_cameras = [{ type: 'main' as const, mp: 50 }];
+    expect(featureStatus(phone('f', { rear_cameras }), 'telephoto_camera')).toBe('unknown');
+    const complete = phone('g', { rear_cameras, rear_cameras_complete: true });
+    expect(featureStatus(complete, 'telephoto_camera')).toBe('no');
+  });
+
+  it('does not infer 5G from the launch year or a 4G chipset', () => {
+    const p = { ...phone('h', { chipset: 'Snapdragon 685' }), launchDate: new Date('2025-03-01') };
+    expect(featureStatus(p, 'network_5g')).toBe('unknown');
+    expect(featureStatus(phone('i', { chipset: 'Snapdragon 8 Elite' }), 'network_5g')).toBe('yes');
+  });
+});

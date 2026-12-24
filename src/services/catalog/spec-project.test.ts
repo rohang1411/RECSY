@@ -10,6 +10,8 @@ import { PhoneSpecSchema } from '@/features/phones/schema';
 
 import {
   findMissingCoreFields,
+  dropUnstatedClaims,
+  mergeKnownSpec,
   phoneSpecToCatalogProjectionInput,
   projectPhoneSpec,
   specCompleteness,
@@ -97,23 +99,82 @@ describe('projectPhoneSpec', () => {
     expect(roundTrip.spec).toEqual(PhoneSpecSchema.parse(projected.spec));
   });
 
-  it('populates estimates for launch-day flagships missing unannounced battery/RAM', () => {
-    const launchSpec = {
+  it('leaves unannounced battery and RAM missing instead of estimating them', () => {
+    const result = projectPhoneSpec({
       display: { size_in: 6.9, resolution: '2868x1320' },
       chipset: 'Apple A20 Pro',
       storageOptionsGb: [256, 512, 1024],
-    };
-    // Without flag, reports missing
-    expect(findMissingCoreFields(launchSpec)).toContain('battery_mah');
-    expect(findMissingCoreFields(launchSpec)).toContain('ram_gb');
-
-    // With flag, validates successfully
-    const result = projectPhoneSpec(launchSpec, {
-      allowEstimatedLaunchSpecs: true,
-      brand: 'Apple',
     });
-    expect(result.ok).toBe(true);
-    expect(result.spec?.battery_mah).toBe(4400);
-    expect(result.spec?.ram_gb).toBe(8);
+    expect(result.ok).toBe(false);
+    expect(result.missing).toEqual(expect.arrayContaining(['battery_mah', 'ram_gb']));
+  });
+
+  it('keeps the jack, card slot and 5G values a source states', () => {
+    const result = projectPhoneSpec({
+      ...completeInput,
+      connectivity: { jack_3_5mm: true, card_slot: false, network_5g: true },
+    });
+    expect(result.spec?.connectivity).toMatchObject({
+      jack_3_5mm: true,
+      card_slot: false,
+      network_5g: true,
+    });
+  });
+});
+
+describe('mergeKnownSpec', () => {
+  const stored = {
+    battery_mah: 5000,
+    connectivity: { jack_3_5mm: true, nfc: true },
+    colors: ['Black'],
+    rear_cameras: [
+      { type: 'main', mp: 50 },
+      { type: 'telephoto', mp: 10 },
+    ],
+    rear_cameras_complete: true,
+  };
+
+  it('does not erase a stored value the new source says nothing about', () => {
+    const merged = mergeKnownSpec(stored, {
+      battery_mah: 5100,
+      connectivity: { nfc: undefined, wifi: 'Wi-Fi 7' },
+      colors: [],
+    });
+    expect(merged.battery_mah).toBe(5100);
+    expect(merged.connectivity).toEqual({ jack_3_5mm: true, nfc: true, wifi: 'Wi-Fi 7' });
+    expect(merged.colors).toEqual(['Black']);
+  });
+
+  it('keeps a complete camera list over a partial one', () => {
+    const merged = mergeKnownSpec(stored, { rear_cameras: [{ type: 'main', mp: 50 }] });
+    expect(merged.rear_cameras).toEqual(stored.rear_cameras);
+  });
+});
+
+describe('dropUnstatedClaims', () => {
+  const spec = PhoneSpecSchema.parse({
+    display: { size_in: 6.1, resolution: '1170x2532' },
+    chipset: 'x',
+    ram_gb: 8,
+    storage_options_gb: [128],
+    battery_mah: 4000,
+    charging: { wireless_w: 0 },
+    connectivity: { nfc: false, jack_3_5mm: false },
+    rear_cameras_complete: true,
+  });
+
+  it('clears absences and completeness the source text does not support', () => {
+    const out = dropUnstatedClaims(spec, 'display 6.1 in, 4000 mAh');
+    expect(out.connectivity.nfc).toBeUndefined();
+    expect(out.connectivity.jack_3_5mm).toBeUndefined();
+    expect(out.charging.wireless_w).toBeUndefined();
+    expect(out.rear_cameras_complete).toBeUndefined();
+  });
+
+  it('keeps an absence the source states', () => {
+    const out = dropUnstatedClaims(spec, 'no NFC, no headphone jack, no wireless charging');
+    expect(out.connectivity.nfc).toBe(false);
+    expect(out.connectivity.jack_3_5mm).toBe(false);
+    expect(out.charging.wireless_w).toBe(0);
   });
 });

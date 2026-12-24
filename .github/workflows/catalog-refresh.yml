@@ -247,6 +247,9 @@ jobs:
             pnpm exec tsx scripts/catalog-promote.ts --ready --limit 50 --update-existing
           fi
 
+          # Sourced facts win over whatever discovery and promotion wrote above.
+          pnpm exec tsx scripts/catalog-apply-verified.ts --apply
+
           if [ "$MEDIA_BACKFILL" = "true" ]; then
             pnpm exec tsx scripts/catalog-backfill-gsmarena-images.ts --limit 50
             pnpm exec tsx scripts/catalog-backfill-media.ts --limit "$MEDIA_LIMIT" --min-request-gap-ms 1250

@@ -11,6 +11,7 @@
 import { z } from 'zod';
 
 import type { CatalogImportRecord } from '../import-schema';
+import { parseRearCameraList, parseWifiGeneration } from './spec-text';
 
 const BASE_URL = 'https://api.mobileapi.dev';
 const PHONE_DEVICE_TYPES = new Set(['', 'phone', 'smartphone', 'mobile']);
@@ -87,7 +88,7 @@ export function mobileApiDeviceToImportRecord(
     joinedText(device.storage, device.memory, device.hardware, description),
   );
   const colors = splitList(stringValue(device.colors));
-  const rearCameras = parseCameraList(
+  const rearCameras = parseRearCameraList(
     joinedText(device.camera, device.main_camera, device.mainCamera, device.rear_camera),
   );
   const frontCamera = parseFrontCamera(
@@ -237,16 +238,6 @@ function parseStorageOptions(value: string | undefined): number[] {
   return [...out].filter(Number.isInteger).sort((a, b) => a - b);
 }
 
-function parseCameraList(value: string | undefined): CatalogImportRecord['spec']['rearCameras'] {
-  if (!value) return undefined;
-  const matches = [...value.matchAll(/(\d+(?:\.\d+)?)\s*mp/gi)];
-  if (matches.length === 0) return undefined;
-  return matches.slice(0, 5).map((match, index) => ({
-    type: index === 0 ? ('main' as const) : ('ultrawide' as const),
-    mp: Number(match[1]),
-  }));
-}
-
 function parseFrontCamera(value: string | undefined): CatalogImportRecord['spec']['frontCamera'] {
   if (!value) return undefined;
   const match = value.match(/(\d+(?:\.\d+)?)\s*mp/i);
@@ -271,7 +262,11 @@ function parseCharging(device: Record<string, unknown>): CatalogImportRecord['sp
     value.match(/(\d{1,3})\s*w\s*wireless/i) ?? value.match(/wireless[^\d]*(\d{1,3})\s*w/i);
   return {
     wired_w: wired ? Number.parseInt(wired[1]!, 10) : undefined,
-    wireless_w: wireless ? Number.parseInt(wireless[1]!, 10) : value ? 0 : undefined,
+    wireless_w: wireless
+      ? Number.parseInt(wireless[1]!, 10)
+      : /\bno wireless charging\b/i.test(value)
+        ? 0
+        : undefined,
   };
 }
 
@@ -289,16 +284,16 @@ function parseConnectivity(
     .filter(Boolean)
     .join(' ');
   return {
-    wifi: haystack.match(/wi-?fi\s*([\w.]+)/i)?.[0],
+    wifi: parseWifiGeneration(haystack),
     bluetooth: haystack.match(/bluetooth\s*([\d.]+)/i)?.[1],
-    nfc: haystack ? hasNfc(haystack) : undefined,
+    nfc: hasNfc(haystack),
     usb: haystack.match(/usb[-\s\w.]*/i)?.[0]?.trim(),
   };
 }
 
-function hasNfc(value: string): boolean {
+function hasNfc(value: string): boolean | undefined {
   if (/\b(?:no|without)\s+nfc\b/i.test(value)) return false;
-  return /(?:^|\b)nfc\b/i.test(value);
+  return /(?:^|\b)nfc\b/i.test(value) ? true : undefined;
 }
 
 function parseIpRating(device: Record<string, unknown>): string | undefined {

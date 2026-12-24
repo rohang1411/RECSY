@@ -74,14 +74,16 @@ export function featureStatus(entry: PhoneCatalogEntry, feature: string): Status
         : 'unknown';
     case 'telephoto_camera':
       if (!spec.rear_cameras || spec.rear_cameras.length === 0) return 'unknown';
-      return spec.rear_cameras.some(
-        (c) =>
-          c.type === 'telephoto' ||
-          c.type === 'periscope' ||
-          (c.zoom && /\b(?:[2-9]|\d{2,})x\b/i.test(c.zoom)),
+      if (
+        spec.rear_cameras.some(
+          (c) =>
+            c.type === 'telephoto' ||
+            c.type === 'periscope' ||
+            (c.zoom && /\b(?:[2-9]|\d{2,})x\b/i.test(c.zoom)),
+        )
       )
-        ? 'yes'
-        : 'no';
+        return 'yes';
+      return spec.rear_cameras_complete ? 'no' : 'unknown';
     case 'high_refresh_rate':
       return spec.display?.refresh_rate_hz === undefined
         ? 'unknown'

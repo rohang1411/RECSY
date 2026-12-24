@@ -104,7 +104,9 @@ describe('MobileAPI adapter', () => {
     expect(record.spec.ramGb).toBe(12);
     expect(record.spec.storageOptionsGb).toEqual([512]);
     expect(record.spec.batteryMah).toBe(5000);
-    expect(record.spec.charging).toMatchObject({ wired_w: 80, wireless_w: 0 });
+    // The text does not mention wireless charging, so it is unknown, not absent.
+    expect(record.spec.charging).toMatchObject({ wired_w: 80 });
+    expect(record.spec.charging?.wireless_w).toBeUndefined();
     expect(record.spec.connectivity).toMatchObject({
       wifi: 'Wi-Fi 6',
       bluetooth: '5.3',

@@ -9,7 +9,16 @@
  */
 import { computeHmacSha256 } from '../../src/lib/hmac';
 
+/** The endpoint rejects a request with more tags than this. */
+const MAX_TAGS_PER_REQUEST = 50;
+
 export async function revalidatePublicTags(tags: string[], reason: string): Promise<void> {
+  for (let i = 0; i < tags.length; i += MAX_TAGS_PER_REQUEST) {
+    await revalidateBatch(tags.slice(i, i + MAX_TAGS_PER_REQUEST), reason);
+  }
+}
+
+async function revalidateBatch(tags: string[], reason: string): Promise<void> {
   const url = process.env.REVALIDATE_URL?.trim();
   const secret = process.env.REVALIDATE_SECRET?.trim();
 
@@ -17,10 +26,6 @@ export async function revalidatePublicTags(tags: string[], reason: string): Prom
     console.log(
       `[revalidate-client] REVALIDATE_URL or REVALIDATE_SECRET unset; skipping revalidation for ${tags.length} tags (${reason}).`,
     );
-    return;
-  }
-
-  if (tags.length === 0) {
     return;
   }
 

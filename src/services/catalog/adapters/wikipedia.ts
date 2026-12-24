@@ -12,9 +12,16 @@ import { PhoneSpecSchema, type PhoneSpec } from '@/features/phones/schema';
 import { llm } from '@/services/llm';
 
 import { normalizeIdentityText } from '../identity';
+import { scopeInfoboxToModel } from './infobox-variants';
+import {
+  parseOsName,
+  parseRearCameraList,
+  parseWifiGeneration,
+  renderWikiValues,
+} from './spec-text';
 import { catalogExactModelKey } from '../candidate-policy';
 import {
-  findMissingCoreFields,
+  dropUnstatedClaims,
   projectPhoneSpec,
   type CatalogSpecProjectionInput,
 } from '../spec-project';
@@ -22,7 +29,7 @@ import {
 const WIKIPEDIA_API = 'https://en.wikipedia.org/w/api.php';
 
 const USER_AGENT =
-  'RECSYBot/0.1 (https://github.com/rohan; catalog spec enrichment) contact: github issues';
+  'RECSYBot/0.1 (https://github.com/rohang1411/RECSY; catalog spec enrichment) contact: github issues';
 
 export interface WikipediaDiagnostics {
   readonly queriesTried: readonly string[];
@@ -219,7 +226,7 @@ export async function fetchWikitext(pageTitle: string): Promise<WikitextResult |
   return { title: data.parse?.title ?? null, wikitext };
 }
 
-function extractInfobox(wikitext: string): string | null {
+export function extractInfobox(wikitext: string): string | null {
   const startPattern = /\{\{[Ii]nfobox\s+(?:mobile\s+phone|smartphone|phone)/i;
   const startMatch = wikitext.match(startPattern);
   if (!startMatch || startMatch.index === undefined) return null;
@@ -255,6 +262,7 @@ Convert the infobox data into the required JSON schema for a PhoneSpec object.
 Rules:
 - Extract only ${brand} ${model}. This article may cover multiple models. Do not copy a sibling model's specs or combine values across variants. Omit fields whose exact variant is unclear.
 - Only include fields that are clearly present in the infobox. Do NOT invent or guess values.
+- Never set a boolean to false or a wattage to 0 because the infobox is silent. Omit the field instead.
 - Return compact JSON only. Do not include explanatory text.
 - Camera entries should be extracted from fields like "camera", "rear camera", "main camera", "back camera".
 - Battery capacity (mah) should come from the "battery" field.
@@ -286,7 +294,7 @@ ${infoboxWikitext}`;
         taskClass: 'EXTRACTION',
       },
     });
-    return value;
+    return dropUnstatedClaims(value, infoboxWikitext);
   } catch (err) {
     console.error('[wikipedia-catalog] LLM structured extraction failed:', err);
     return null;
@@ -340,7 +348,9 @@ export async function fetchWikipediaSpecs(
       };
     }
 
-    const deterministicInput = parseInfoboxDeterministically(infobox);
+    // Series articles label values per model; keep only this one's.
+    const scoped = scopeInfoboxToModel(infobox, stripBrandPrefix(model, brand));
+    const deterministicInput = parseInfoboxDeterministically(scoped);
     const sharedArticle =
       catalogExactModelKey(brand, model) !==
       catalogExactModelKey(brand, wikitextResult.title ?? pageTitle);
@@ -367,10 +377,7 @@ export async function fetchWikipediaSpecs(
         }),
       };
     }
-    const deterministicProjection = projectPhoneSpec(deterministicInput, {
-      allowEstimatedLaunchSpecs: true,
-      brand,
-    });
+    const deterministicProjection = projectPhoneSpec(deterministicInput);
     if (!sharedArticle && deterministicProjection.ok && deterministicProjection.spec) {
       return {
         spec: deterministicProjection.spec,
@@ -397,7 +404,7 @@ export async function fetchWikipediaSpecs(
         }),
       };
     }
-    const spec = await parseInfoboxWithLlm(infobox, brand, model);
+    const spec = await parseInfoboxWithLlm(scoped, brand, model);
     if (!spec) {
       console.warn(`[wikipedia-catalog] LLM failed to produce a valid spec for "${pageTitle}"`);
       return {
@@ -462,25 +469,24 @@ function diagnostics(input: Partial<WikipediaDiagnostics>): WikipediaDiagnostics
   };
 }
 
-function parseInfoboxDeterministically(infoboxWikitext: string): CatalogSpecProjectionInput {
+export function parseInfoboxDeterministically(infoboxWikitext: string): CatalogSpecProjectionInput {
   const fields = parseInfoboxFields(infoboxWikitext);
   const input: CatalogSpecProjectionInput = {
     display: parseDisplayField(pickField(fields, ['display', 'screen'])),
     chipset: cleanFieldValue(pickField(fields, ['soc', 'chipset', 'cpu'])),
-    ramGb: parseLargestGb(pickField(fields, ['memory', 'ram'])),
+    ramGb: parseBaseRamGb(pickField(fields, ['memory', 'ram'])),
     storageOptionsGb: parseStorageOptionsGb(pickField(fields, ['storage', 'internal_memory'])),
     rearCameras: parseRearCameras(pickField(fields, ['rear_camera', 'camera'])),
     frontCamera: parseFrontCamera(pickField(fields, ['front_camera', 'selfie_camera'])),
     batteryMah: parseBatteryMah(pickField(fields, ['battery'])),
     charging: parseCharging(pickField(fields, ['charging'])),
     weightG: parseWeightG(pickField(fields, ['weight'])),
-    os: cleanFieldValue(pickField(fields, ['os', 'operating_system'])),
+    os: parseOsName(cleanFieldValue(pickField(fields, ['os', 'operating_system']))),
     connectivity: parseConnectivity(pickField(fields, ['connectivity', 'networks'])),
     ipRating: parseIpRating(pickField(fields, ['water_resist', 'water_resistance'])),
     foldable: /fold/i.test(cleanFieldValue(pickField(fields, ['form', 'type'])) ?? ''),
   };
 
-  if (findMissingCoreFields(input).length > 0) return input;
   return input;
 }
 
@@ -517,19 +523,16 @@ function pickField(fields: Map<string, string>, keys: readonly string[]): string
 
 function cleanFieldValue(value: string | undefined): string | undefined {
   if (!value) return undefined;
-  const cleaned = value
+  const cleaned = renderWikiValues(value)
+    .replace(/<ref\b[^>]*\/>/gi, ' ')
     .replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, ' ')
-    .replace(/<ref\b[^/]*\/>/gi, ' ')
-    .replace(/\{\{(?:nowrap|ubl|flatlist|plainlist|unbulleted list|hlist)\|/gi, '')
-    .replace(/\{\{resx\|(\d{3,4})\|(\d{3,4})\}\}/gi, '$1x$2')
-    .replace(/\{\{nbsp\}\}/gi, ' ')
-    .replace(/\{\{convert\|([^|{}]+)\|([^|{}]+)(?:\|[^{}]*)?\}\}/gi, '$1 $2')
-    .replace(/\{\{cvt\|([^|{}]+)\|([^|{}]+)(?:\|[^{}]*)?\}\}/gi, '$1 $2')
+    .replace(/\{\{\s*(?:nowrap|ubl|flatlist|plainlist|unbulleted list|hlist)\s*\|/gi, '')
     .replace(/\{\{[^{}]*\}\}/g, ' ')
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1')
     .replace(/'''?/g, '')
-    .replace(/&nbsp;/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
+    // "4,288 mAh" is one number; "128, 256" (with a space) is a list.
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || undefined;
@@ -540,22 +543,27 @@ function parseDisplayField(
 ): CatalogSpecProjectionInput['display'] | undefined {
   const cleaned = cleanFieldValue(value);
   if (!cleaned) return undefined;
-  const size = cleaned.match(/(\d+(?:\.\d+)?)\s*(?:in|inch|")\b/i);
+  const sizes = [
+    ...cleaned.matchAll(/\b([2-9](?:\.\d+)?)\s*-?\s*(?:inches\b|inch\b|in\b|")/gi),
+  ].map((match) => Number(match[1]));
+  // A foldable lists its cover screen too; the phone's size is the larger, inner one.
+  const size = /\b(?:cover|outer|inner|fold)/i.test(cleaned) ? Math.max(...sizes) : sizes[0];
   const resolution = cleaned.match(/(\d{3,4})\s*[x×]\s*(\d{3,4})/i);
   const refresh = cleaned.match(/(\d{2,3})\s*hz\b/i);
   const panel = cleaned.match(/\b(LTPO\s+OLED|Super Retina XDR OLED|AMOLED|OLED|LCD|IPS)\b/i);
   return {
-    size_in: size ? Number(size[1]) : undefined,
+    size_in: size !== undefined && Number.isFinite(size) ? size : undefined,
     resolution: resolution ? `${resolution[1]}x${resolution[2]}` : undefined,
     refresh_rate_hz: refresh ? Number(refresh[1]) : undefined,
     panel_type: panel?.[1],
   };
 }
 
-function parseLargestGb(value: string | undefined): number | undefined {
-  const values = parseGbValues(value);
-  if (values.length === 0) return undefined;
-  return Math.max(...values);
+/** The RAM of the entry configuration, which is what every buyer of the model gets. */
+function parseBaseRamGb(value: string | undefined): number | undefined {
+  // A storage size named in the same field ("16 GB for 1 TB") is not RAM.
+  const values = parseGbValues(value).filter((gb) => gb <= 32);
+  return values.length > 0 ? Math.min(...values) : undefined;
 }
 
 function parseStorageOptionsGb(value: string | undefined): number[] | undefined {
@@ -563,31 +571,27 @@ function parseStorageOptionsGb(value: string | undefined): number[] | undefined 
   return values.length > 0 ? values : undefined;
 }
 
+/** Sizes memory and storage come in, so that a model number in a list is not read as gigabytes. */
+const MEMORY_SIZES = new Set([1, 2, 3, 4, 6, 8, 12, 16, 18, 24, 32, 64, 128, 256, 512, 1024, 2048]);
+
 function parseGbValues(value: string | undefined): number[] {
-  const cleaned = cleanFieldValue(value);
+  const cleaned = cleanFieldValue(value)?.replace(/\([^()]*\)/g, ' ');
   if (!cleaned) return [];
   const values: number[] = [];
-  for (const match of cleaned.matchAll(/(\d+(?:\.\d+)?)\s*(TB|GB)\b/gi)) {
-    const numeric = Number(match[1]);
-    if (!Number.isFinite(numeric)) continue;
-    values.push(
-      match[2]?.toLowerCase() === 'tb' ? Math.round(numeric * 1024) : Math.round(numeric),
-    );
+  // "128, 256 or 512 GB" shares one unit between its numbers.
+  const list =
+    /(?<![\d.])((?:\d+(?:\s*(?:,|\/|\bor\b|\band\b|&))+\s*)*\d+(?:\.\d+)?)\s*(TB|GB)\b/gi;
+  for (const [, numbers, unit] of cleaned.matchAll(list)) {
+    for (const number of numbers!.match(/\d+(?:\.\d+)?/g)!) {
+      const gb = Math.round(Number(number) * (unit!.toLowerCase() === 'tb' ? 1024 : 1));
+      if (MEMORY_SIZES.has(gb)) values.push(gb);
+    }
   }
   return values;
 }
 
 function parseRearCameras(value: string | undefined): PhoneSpec['rear_cameras'] | undefined {
-  const cleaned = cleanFieldValue(value);
-  const mp = parseMegapixels(cleaned);
-  if (!mp) return undefined;
-  return [
-    {
-      type: 'main',
-      mp,
-      ois: /\bOIS\b/i.test(cleaned ?? '') || /optical image/i.test(cleaned ?? ''),
-    },
-  ];
+  return parseRearCameraList(cleanFieldValue(value));
 }
 
 function parseFrontCamera(value: string | undefined): PhoneSpec['front_camera'] | undefined {
@@ -618,7 +622,8 @@ function parseCharging(value: string | undefined): PhoneSpec['charging'] {
 
 function parseWeightG(value: string | undefined): number | undefined {
   const cleaned = cleanFieldValue(value);
-  const grams = cleaned?.match(/(\d+(?:\.\d+)?)\s*g\b/i);
+  // Three digits: "4G" and "5G" are networks, not grams.
+  const grams = cleaned?.match(/(\d{3}(?:\.\d+)?)\s*g\b/i);
   if (!grams) return undefined;
   const weight = Number(grams[1]);
   return Number.isFinite(weight) && weight > 0 ? weight : undefined;
@@ -627,9 +632,14 @@ function parseWeightG(value: string | undefined): number | undefined {
 function parseConnectivity(value: string | undefined): PhoneSpec['connectivity'] {
   const cleaned = cleanFieldValue(value);
   return {
-    wifi: cleaned?.match(/\bWi-?Fi\s*\d(?:E|\.?\d)?/i)?.[0],
+    wifi: parseWifiGeneration(cleaned),
     bluetooth: cleaned?.match(/\bBluetooth\s*([\d.]+)/i)?.[1],
-    nfc: cleaned ? /\bNFC\b/i.test(cleaned) : undefined,
+    // Silence is not absence: false only when the article says there is none.
+    nfc: /\b(?:no|without)\s+nfc\b/i.test(cleaned ?? '')
+      ? false
+      : /\bNFC\b|near.field/i.test(cleaned ?? '')
+        ? true
+        : undefined,
     usb: cleaned?.match(/\bUSB(?:-C| Type-C| [\d.]+)?/i)?.[0],
   };
 }
