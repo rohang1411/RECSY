@@ -14,7 +14,7 @@ import { LlmError } from '@/lib/errors';
 
 import type { ModelAdapter } from '../adapters/base-adapter';
 import { GeminiProvider } from '../gemini';
-import { KeyPoolRegistry } from '../keys/key-pool';
+import { KeyPoolRegistry, type ProviderKeyEntry } from '../keys/key-pool';
 import { CascadeExecutor } from './cascade-executor';
 import { CircuitBreakerRegistry } from './circuit-breaker';
 import { MultiProviderQuotaGovernor } from './quota-governor';
@@ -25,9 +25,9 @@ const candidates: ModelCandidate[] = [
   { providerId: 'cerebras', model: 'large', maxTokens: 4096, contextWindow: 8192 },
 ];
 
-const key = (providerId: string, keyIndex: number) => ({
+const key = (providerId: string, keyIndex: number): ProviderKeyEntry => ({
   id: `${providerId}-${keyIndex}`,
-  providerId,
+  providerId: providerId as ProviderKeyEntry['providerId'],
   apiKey: 'test',
   keyIndex,
   rpmLimit: 30,
