@@ -8,8 +8,8 @@ const DEV_FALLBACK_IP_SECRET = 'dev-ip-hash-hmac-secret-min-32-chars-key';
  * Best-effort client IP extraction.
  * In order of trust:
  * 1. env.TRUST_PROXY_HEADER (if explicitly configured by operator)
- * 2. 'cf-connecting-ip' (Cloudflare edge)
- * 3. 'x-vercel-forwarded-for' (Vercel edge)
+ * 2. 'x-vercel-forwarded-for' (Vercel edge)
+ * 3. 'cf-connecting-ip' (Cloudflare edge)
  * 4. 'x-forwarded-for' (first hop)
  * 5. 'x-real-ip'
  */
@@ -24,16 +24,18 @@ export function getRequestClientIp(
     }
   }
 
-  // Check cf-connecting-ip (Cloudflare edge)
-  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp;
-
-  // Check x-vercel-forwarded-for (injected by Vercel edge)
+  // Set by Vercel's edge, which overwrites whatever the caller sent. It comes first: the app is served by Vercel,
+  // which passes any other header through, so a caller could otherwise name its own address. Behind a proxy of
+  // your own in front of Vercel, set TRUST_PROXY_HEADER to the header that proxy writes.
   const vff = request.headers.get('x-vercel-forwarded-for')?.trim();
   if (vff) {
     const first = vff.split(',')[0]?.trim();
     if (first) return first;
   }
+
+  // Cloudflare edge, where there is no Vercel in front
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
 
   // Standard x-forwarded-for (leftmost hop)
   const xff = request.headers.get('x-forwarded-for')?.trim();

@@ -86,7 +86,7 @@ export function byokTestRateLimitKey(subjectKey: string): string {
 }
 
 /**
- * Rate limit for BYOK validation test calls — 10 per hour per device/IP.
+ * Rate limit for BYOK validation test calls — 10 per hour per address.
  */
 export async function consumeByokTestRateLimit(
   subjectKey: string,

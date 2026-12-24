@@ -34,13 +34,8 @@ const TEST_MODEL_MAP: Record<ByokProviderId, string> = {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     assertSameOrigin(request);
-    const ip = getRequestClientIp(request);
-    const did =
-      request.cookies.get('__Host-recsy_did')?.value ||
-      request.cookies.get('recsy_did')?.value ||
-      hashClientIp(ip);
-
-    await consumeByokTestRateLimit(did);
+    // By address only: this route checks a key against a provider, so the allowance must not reset with a cookie.
+    await consumeByokTestRateLimit(hashClientIp(getRequestClientIp(request)));
 
     let apiKey = '';
     let provider: string = 'gemini';

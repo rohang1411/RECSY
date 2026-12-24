@@ -13,10 +13,18 @@ function makeRequest(headers: Record<string, string>): {
 }
 
 describe('getRequestClientIp', () => {
-  it('prefers cf-connecting-ip when present', () => {
+  it('does not let a caller-sent cf-connecting-ip override the address Vercel reports', () => {
     const req = makeRequest({
       'cf-connecting-ip': '198.51.100.42',
       'x-vercel-forwarded-for': '203.0.113.195',
+      'x-forwarded-for': 'spoofed.ip',
+    });
+    expect(getRequestClientIp(req as never)).toBe('203.0.113.195');
+  });
+
+  it('uses cf-connecting-ip where there is no Vercel edge', () => {
+    const req = makeRequest({
+      'cf-connecting-ip': '198.51.100.42',
       'x-forwarded-for': 'spoofed.ip',
     });
     expect(getRequestClientIp(req as never)).toBe('198.51.100.42');

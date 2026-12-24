@@ -3,6 +3,15 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Rate limits: a caller could reset them
+
+The client address was read first from a header that only Cloudflare sets. The app is served by Vercel, which passes a
+caller's copy through, so every limit and daily allowance keyed by address could be dodged by sending a new value. The
+session, share, feedback and key-test routes also counted by the unsigned device cookie.
+
+- The address Vercel writes comes first.
+- Those routes count by account or address.
+
 ### 2026-12-24 — Model gateway: an unsure answer was asked again on every key
 
 A structured answer with low confidence moved on to the next key of the same model instead of the next model, and each

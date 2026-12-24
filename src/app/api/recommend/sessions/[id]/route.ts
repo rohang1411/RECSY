@@ -4,13 +4,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { AppError, isAppError, publicErrorMessage } from '@/lib/errors';
-import { getRequestClientIp } from '@/lib/request-ip';
 import { assertSameOrigin } from '@/lib/same-origin';
 import { resolveRequestIdentity } from '@/services/auth/identity';
 import { getDb } from '@/services/db/client';
 import { requestLogger } from '@/services/logger';
 import { getPerfFlags, isRecommendSessionsEnabled } from '@/services/perf/flags';
-import { consumeSessionRateLimit, hashClientIp } from '@/services/rate-limit';
+import { consumeSessionRateLimit } from '@/services/rate-limit';
+import { rateLimitSubject } from '@/services/rate-limit/subject';
 import {
   getSessionDetail,
   ownerFromIdentity,
@@ -59,12 +59,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
       throw new AppError('NOT_FOUND', 'Not found', { status: 404 });
     }
 
-    const clientIp = getRequestClientIp(request);
-    const subject =
-      identity.userId ??
-      (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-        ? identity.deviceId
-        : hashClientIp(clientIp));
+    const subject = rateLimitSubject(request, identity.userId);
 
     await consumeSessionRateLimit('sessions:detail', subject, db);
 
@@ -156,12 +151,7 @@ export async function PATCH(request: NextRequest, context: RouteContext): Promis
       throw new AppError('NOT_FOUND', 'Not found', { status: 404 });
     }
 
-    const clientIp = getRequestClientIp(request);
-    const subject =
-      identity.userId ??
-      (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-        ? identity.deviceId
-        : hashClientIp(clientIp));
+    const subject = rateLimitSubject(request, identity.userId);
 
     await consumeSessionRateLimit('sessions:mutate', subject, db);
 
@@ -264,12 +254,7 @@ export async function DELETE(request: NextRequest, context: RouteContext): Promi
       throw new AppError('NOT_FOUND', 'Not found', { status: 404 });
     }
 
-    const clientIp = getRequestClientIp(request);
-    const subject =
-      identity.userId ??
-      (identity.deviceId && !identity.deviceId.startsWith('nocookie:')
-        ? identity.deviceId
-        : hashClientIp(clientIp));
+    const subject = rateLimitSubject(request, identity.userId);
 
     await consumeSessionRateLimit('sessions:mutate', subject, db);
 
