@@ -6,7 +6,8 @@
  *
  * Notes: this is not natural-language inference. For each sentence carrying a citation tag it (1) compares every
  * number, by value and unit, with the numbers of the cited chunk (`numeric-quantities.ts`), and (2) measures how many
- * of the sentence's content words appear in the cited chunk. A failed check strips the tag (buffered path) or
+ * of the sentence's content words appear in the cited chunk. The sources are English, so for an answer in another
+ * language only the numbers are compared: its words cannot appear in them. A failed check strips the tag (buffered path) or
  * flags the sentence (streaming path, which has already shown it). Real support checking, where a model reads the
  * sentence and its sources, is `support-check.ts`. A sentence that cites several chunks is checked against all of
  * them together. The result fields keep their old names (`entailmentScore`,
@@ -76,6 +77,31 @@ const STOP_WORDS = new Set([
   'has',
 ]);
 
+/** Words that make up a good part of any English prose and next to none of other languages'. */
+const ENGLISH_FUNCTION_WORDS = new Set(
+  'the and of is it its with for this that but are has from not than be can you your'.split(' '),
+);
+const MIN_ENGLISH_SHARE = 0.08;
+/** Too few words to judge the language; treated as English, which keeps the stricter check. */
+const MIN_WORDS_TO_JUDGE = 8;
+
+/** Whether an answer is written in English, the language of the sources. */
+export function looksEnglish(text: string): boolean {
+  const words =
+    stripTags(text)
+      .toLowerCase()
+      .match(/\p{L}[\p{L}\p{M}]*/gu) ?? [];
+  if (words.length < MIN_WORDS_TO_JUDGE) return true;
+  const hits = words.filter((w) => ENGLISH_FUNCTION_WORDS.has(w)).length;
+  return hits / words.length >= MIN_ENGLISH_SHARE;
+}
+
+/** "5.000" and "6,7" as written in much of Europe, rewritten the English way. */
+const englishNumbers = (s: string) =>
+  s
+    .replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d])/g, (n) => n.replace(/\./g, ''))
+    .replace(/(\d),(\d{1,2})(?![\d])/g, '$1.$2');
+
 /** Share of the sentence's content words found in the premise; 1 when it has none. Both are lowercase. */
 function wordOverlap(sentence: string, premise: string): number {
   const tokens = sentence
@@ -92,6 +118,7 @@ function wordOverlap(sentence: string, premise: string): number {
 export function checkSentenceConsistency(
   sentence: string,
   premiseText: string,
+  compareWords = true,
 ): { classification: ConsistencyClass; score: number; reason?: string } {
   const sClean = sentence.toLowerCase().trim();
   const sWithoutTags = sClean.replace(/\[c:[0-9a-f-]+\]/gi, '').trim();
@@ -99,7 +126,10 @@ export function checkSentenceConsistency(
 
   // 1. Numerical consistency: every number in the sentence must be supported by a number in the
   // cited source, compared by value and unit (never by substring). See numeric-quantities.ts.
-  const unsupported = findUnsupportedQuantities(sWithoutTags, pClean);
+  let unsupported = findUnsupportedQuantities(sWithoutTags, pClean);
+  if (unsupported.length > 0 && !compareWords) {
+    unsupported = findUnsupportedQuantities(englishNumbers(sWithoutTags), pClean);
+  }
   if (unsupported.length > 0) {
     return {
       classification: 'CONFLICT',
@@ -109,6 +139,7 @@ export function checkSentenceConsistency(
   }
 
   // 2. Lexical term overlap
+  if (!compareWords) return { classification: 'CONSISTENT', score: 1 };
   const overlapRatio = wordOverlap(sWithoutTags, pClean);
 
   if (overlapRatio >= 0.5) {
@@ -134,7 +165,8 @@ export function checkSentenceConsistency(
  * Whether one cited source backs any part of a sentence: it has one of the sentence's numbers, or enough of
  * its words. Used only for sentences that their cited sources support together.
  */
-function contributes(sentence: string, premise: string): boolean {
+function contributes(sentence: string, premise: string, compareWords: boolean): boolean {
+  if (!compareWords) return true;
   const claim = stripTags(sentence).toLowerCase();
   const numbers = extractQuantities(claim);
   const missing = findUnsupportedQuantities(claim, premise.toLowerCase());
@@ -153,6 +185,8 @@ export function checkAnswerConsistency(
   for (const c of chunks) {
     chunksById.set(c.chunkId.toLowerCase(), c.text);
   }
+
+  const compareWords = looksEnglish(text);
 
   // Extract sentences
   const sentenceSpans = text.split(/(?<=[.!?])\s+/);
@@ -180,7 +214,10 @@ export function checkAnswerConsistency(
     // A sentence is read against everything it cites: an answer often takes one number from one source and
     // the next from another, and checking each source alone flagged such sentences although they are supported.
     const premises = cited.flatMap((c) => (c.premise === undefined ? [] : [c.premise]));
-    const whole = premises.length > 0 ? checkSentenceConsistency(sent, premises.join('\n')) : null;
+    const whole =
+      premises.length > 0
+        ? checkSentenceConsistency(sent, premises.join('\n'), compareWords)
+        : null;
 
     for (const { id, premise } of cited) {
       evaluatedSentenceCount++;
@@ -203,9 +240,9 @@ export function checkAnswerConsistency(
 
       // When the cited sources together support the sentence, only a citation that adds nothing is rejected.
       const res =
-        whole!.classification === 'CONSISTENT' && contributes(sent, premise)
+        whole!.classification === 'CONSISTENT' && contributes(sent, premise, compareWords)
           ? whole!
-          : checkSentenceConsistency(sent, premise);
+          : checkSentenceConsistency(sent, premise, compareWords);
       runningScoreTotal += res.score;
 
       if (res.classification === 'CONSISTENT') {

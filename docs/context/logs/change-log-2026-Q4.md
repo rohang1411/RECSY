@@ -3,6 +3,14 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Answer check: every sentence of a non-English answer was marked unverified
+
+The word-overlap check compares an answer's words with English sources, so an answer in another language failed it on
+every cited sentence, and the non-streaming path then removed the citations.
+
+- For an answer that is not in English only the numbers are compared, reading European separators either way.
+- Indian digit grouping is read as one number.
+
 ### 2026-12-24 — Ingestion: evidence attached to the wrong phone, lost on rewrite, and repeated work
 
 Aliases that were only a number or a variant name matched other phones. Rewriting a comparison dropped the excerpts
