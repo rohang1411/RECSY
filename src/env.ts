@@ -11,7 +11,7 @@ import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { assertBillingEnv } from '@/lib/billing-env';
 
-export const env = createEnv({
+const config = {
   /**
    * Server-only variables. Never exposed to the browser bundle.
    * Accessible in route handlers, server components, and server actions.
@@ -405,10 +405,10 @@ export const env = createEnv({
   },
 
   /**
-   * Skip validation only when `SKIP_ENV_VALIDATION=true`. Useful for Docker
-   * image builds where env is injected at runtime. Treating any non-empty
-   * string as truthy makes `SKIP_ENV_VALIDATION=false` skip validation too,
-   * which also bypasses Zod defaults.
+   * Skip validation only when `SKIP_ENV_VALIDATION=true`, which the scheduled
+   * jobs and the CI quality job set because they do not have every variable.
+   * Treating any non-empty string as truthy makes `SKIP_ENV_VALIDATION=false`
+   * skip validation too.
    */
   skipValidation: process.env.SKIP_ENV_VALIDATION === 'true',
 
@@ -417,7 +417,29 @@ export const env = createEnv({
    * behave predictably.
    */
   emptyStringAsUndefined: true,
-});
+};
+
+/**
+ * "Skip" means "do not fail on a missing variable". It must not mean "hand out
+ * raw strings": the library returns `runtimeEnv` untouched, so every `'false'`
+ * flag read as on and every number was text (`Date.now() + '3000'`
+ * concatenated). Each value is therefore still parsed on its own; one that does
+ * not parse keeps its raw form.
+ */
+function parseEachValue<T extends object>(raw: T, schemas: Record<string, z.ZodType>): T {
+  const values = { ...raw } as Record<string, unknown>;
+  for (const [name, schema] of Object.entries(schemas)) {
+    const parsed = schema.safeParse(values[name]);
+    if (parsed.success) values[name] = parsed.data;
+  }
+  return values as T;
+}
+
+const loaded = createEnv(config);
+
+export const env = config.skipValidation
+  ? parseEachValue(loaded, { ...config.server, ...config.client })
+  : loaded;
 
 if (
   typeof window === 'undefined' &&
