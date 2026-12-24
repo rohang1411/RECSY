@@ -53,6 +53,11 @@ export interface RetrievedChunk {
   readonly startTs?: number | null;
   /** Anchor fragment appended to the source URL for deep-linking. */
   readonly anchor?: string | null;
+  /**
+   * Set by keyword search when the chunk matched only some of the query's words (the fallback for a question no
+   * chunk matches in full). Such a hit helps ranking but is not evidence that the question can be answered.
+   */
+  readonly keywordMatch?: 'any-word';
   /** Arbitrary chunk metadata (e.g. role: 'secondary', comparisonPrimarySubject). */
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
@@ -105,7 +110,10 @@ export interface RetrievalOptions {
    * tail matter less.
    */
   readonly rrfK?: number;
-  /** Per-retriever RRF weights (Plan 35 WP-22). Default 0.7 vector, 0.3 FTS. */
+  /**
+   * Per-retriever RRF weights (Plan 35 WP-22). Default 0.85 vector, 0.15 FTS: keyword search alone ranks far
+   * worse than vector search on the gold set, so it only nudges the order.
+   */
   readonly retrieverWeights?: { readonly vector: number; readonly fts: number };
   /** MMR λ ∈ [0, 1]. Default 0.6. 1.0 = pure relevance, 0.0 = pure diversity. */
   readonly mmrLambda?: number;
@@ -132,7 +140,7 @@ export const DEFAULT_OPTIONS = {
   kPerRetriever: 30,
   targetResults: 8,
   rrfK: 60,
-  retrieverWeights: { vector: 0.7, fts: 0.3 },
+  retrieverWeights: { vector: 0.85, fts: 0.15 },
   mmrLambda: 0.6,
   minDistinctSources: 3,
   rerank: 'off',
@@ -164,8 +172,12 @@ export interface RetrievalDebug {
   readonly fts: {
     readonly count: number;
     readonly ms: number;
-    /** Best `ts_rank_cd` score among FTS hits (Plan 35 WP-22 abstention feature). */
+    /** Best `ts_rank_cd` score among FTS hits. */
     readonly topRank?: number;
+    /** Hits that matched the whole query, not just some of its words. The refusal gate counts only these. */
+    readonly allWordsCount?: number;
+    /** Best `ts_rank_cd` score among those (Plan 35 WP-22 abstention feature). */
+    readonly allWordsTopRank?: number;
     readonly error?: string;
   };
   readonly rrf: { readonly count: number; readonly ms: number };

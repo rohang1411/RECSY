@@ -9,10 +9,10 @@
  * words with digits such as `5000mah`, `ip68` or `120hz` first), joins them with OR, gives spec-like tokens
  * prefix matching, and returns domain synonyms as a separate lower-weight group (the caller ranks the main group
  * at full weight and the synonym group at a fraction). Output uses `to_tsquery` syntax over letters and digits
- * only, so it cannot be malformed by user input. An empty result means "no usable terms": the caller falls back
- * to the trigram path. Whether this beats the legacy query is decided by the WP-11 harness, not assumed.
+ * only, so it cannot be malformed by user input. An empty result means "no usable terms".
  *
- * Used by: `src/services/retrieval/fts.ts` (flag `RETRIEVAL_FTS_REWRITE`).
+ * Used by: `src/services/retrieval/fts.ts`: as the fallback when the all-words query matches nothing, and as the
+ * first query when `RETRIEVAL_FTS_REWRITE` is set.
  */
 import { SMARTPHONE_DOMAIN_SYNONYMS } from './synonyms';
 

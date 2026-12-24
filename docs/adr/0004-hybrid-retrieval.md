@@ -68,7 +68,6 @@ query ─▶  │ vector search (K=30) │          │  FTS search (K=30)   │
 | `MMR_LAMBDA`           | 0.6     | Slight lean toward relevance; 0.5–0.7 is the usual productive band. |
 | `TARGET_RESULTS`       | 8       | Final chunks handed to the generator.                               |
 | `MIN_DISTINCT_SOURCES` | 3       | Soft clamp; relaxed if fewer sources exist for the phone.           |
-| `TRIGRAM_FALLBACK_MIN` | 0.20    | `similarity()` threshold for the `pg_trgm` branch.                  |
 
 All knobs surface through `RetrievalOptions` so individual callers
 (chat Q&A, aspect agent, future recommender) can tune per use case
@@ -81,7 +80,7 @@ without editing the retriever.
   source's phrasing. Free via our existing `chunks.embedding` column
   and HNSW index (built in Phase 1).
 
-- **FTS (`websearch_to_tsquery` + `pg_trgm` fallback).** Catches
+- **FTS (`websearch_to_tsquery`, any-word fallback; see the 2026-12-24 amendment).** Catches
   exact-match phrases, model numbers, and acronyms that embeddings
   smooth over ("A18 Pro", "LTPO", "IP68"). `pg_trgm` already enabled;
   we add a **generated `tsvector` column + GIN index** in Phase 3's
@@ -215,3 +214,11 @@ keeps the tsvector in sync automatically on insert/update.
   model choice and makes debugging rankings harder ("why is chunk X
   third?" → "because the model said so"). Keeping deterministic
   layers underneath the LLM gives us observability.
+
+## Amendment 2026-12-24
+
+The `pg_trgm` fallback is removed. It compared a short question with a whole chunk, stayed under its floor, and so
+returned nothing for the questions it was meant to catch. When the all-words query matches nothing, keyword search now
+asks for any of the question's salient words (`fts-query.ts`). Those hits are marked, and the refusal gate does not
+count them as evidence. Keyword search alone ranks much worse than vector search on the gold set, so the RRF weights
+moved from 0.7/0.3 to 0.85/0.15 (`types.ts`). Migration 0028 drops the index only the fallback used.

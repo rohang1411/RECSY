@@ -238,8 +238,9 @@ async function cmdCollect() {
       signals: {
         vectorMax: h.debug.vector.maxSimilarity,
         vectorThird: h.debug.vector.thirdSimilarity,
-        ftsCount: h.debug.fts.count,
-        ftsTopRank: h.debug.fts.topRank,
+        // The same signals the refusal gate reads (`src/services/chat/crag-gate.ts`).
+        ftsCount: h.debug.fts.allWordsCount ?? h.debug.fts.count,
+        ftsTopRank: h.debug.fts.allWordsTopRank ?? h.debug.fts.topRank,
         chunkCount: h.chunks.length,
       },
     };

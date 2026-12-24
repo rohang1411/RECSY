@@ -11,6 +11,17 @@ every cited sentence, and the non-streaming path then removed the citations.
 - For an answer that is not in English only the numbers are compared, reading European separators either way.
 - Indian digit grouping is read as one number.
 
+### 2026-12-24 — Retrieval: keyword search returned nothing for most questions
+
+The all-words query needs every word of a question in one chunk, and the trigram fallback behind it compared a short
+question with a whole chunk, so it never cleared its floor.
+
+- The fallback asks for any salient word instead. Those hits rank but do not count for the refusal gate.
+- Keyword search got a smaller fusion weight, chosen on the dev split and checked on the held-out split against
+  model-graded labels.
+- The diversity step loads a vector for every candidate.
+- Migration 0028 drops the unused trigram index. It is not applied to production by a deploy.
+
 ### 2026-12-24 — Ingestion: evidence attached to the wrong phone, lost on rewrite, and repeated work
 
 Aliases that were only a number or a variant name matched other phones. Rewriting a comparison dropped the excerpts
