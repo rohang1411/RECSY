@@ -165,3 +165,36 @@ describe('CitationStreamGuard', () => {
     }
   });
 });
+
+describe('full-width citation brackets', () => {
+  const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const other = 'ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+  const run = (text: string, size: number) => {
+    const guard = new CitationStreamGuard(new Set([id]));
+    let out = '';
+    for (let i = 0; i < text.length; i += size) out += guard.push(text.slice(i, i + size)).text;
+    out += guard.flush().text;
+    return { out, stats: guard.stats };
+  };
+
+  it.each([1, 3, 7, 200])('rewrites them however the stream is split (%i characters)', (size) => {
+    const { out, stats } = run(`One【c:${id}】 two【${id}】.`, size);
+
+    expect(out).toBe(`One[c:${id}] two[c:${id}].`);
+    expect(stats.emittedTags).toBe(2);
+  });
+
+  it('applies the allow-list to a rewritten tag', () => {
+    const { out, stats } = run(`Claim 【c:${other}】.`, 5);
+
+    expect(out).not.toContain(other);
+    expect(stats.strippedTags).toBe(1);
+  });
+
+  it('leaves other full-width brackets as they are', () => {
+    const text = 'Note 【注意】 and 【2024】 and an open 【c:12';
+
+    expect(run(text, 2).out).toBe(text);
+  });
+});

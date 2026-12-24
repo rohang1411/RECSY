@@ -56,3 +56,53 @@ describe('Numeric consistency check (WP-06, renamed in Plan 35 WP-23)', () => {
     expect(result.unsupportedClaims).toBe(0);
   });
 });
+
+describe('Sentences that cite more than one source', () => {
+  const camera = '22222222-2222-2222-2222-222222222222';
+  const charging = '33333333-3333-3333-3333-333333333333';
+  const unrelated = '44444444-4444-4444-4444-444444444444';
+  const chunks = [
+    { chunkId: camera, text: 'The telephoto camera is a 12MP sensor with 5x optical zoom.' },
+    { chunkId: charging, text: 'Wired charging reaches 45W with the adapter sold separately.' },
+    { chunkId: unrelated, text: 'Our reviewer enjoyed the colour options and the box design.' },
+  ];
+
+  it('checks the numbers against all cited sources together', () => {
+    const text = `The telephoto camera has 5x optical zoom and wired charging reaches 45W [c:${camera}][c:${charging}].`;
+
+    const result = checkAnswerConsistency(text, chunks);
+
+    expect(result.flaggedSentences).toEqual([]);
+    expect(result.supportedClaims).toBe(2);
+    expect(result.unsupportedClaims).toBe(0);
+    expect(result.verifiedText).toBe(text);
+  });
+
+  it('still flags a number that none of the cited sources has', () => {
+    const text = `The telephoto camera has 10x optical zoom and wired charging reaches 45W [c:${camera}][c:${charging}].`;
+
+    const result = checkAnswerConsistency(text, chunks);
+
+    expect(result.flaggedSentences).toHaveLength(1);
+    expect(result.flaggedSentences[0]!.reason).toContain('10x');
+  });
+
+  it('does not borrow a number from a retrieved source the sentence does not cite', () => {
+    const text = `Wired charging reaches 45W [c:${camera}].`;
+
+    const result = checkAnswerConsistency(text, chunks);
+
+    expect(result.flaggedSentences).toHaveLength(1);
+  });
+
+  it('drops a citation unrelated to a sentence that the other source supports, without flagging it', () => {
+    const text = `Wired charging reaches 45W with the adapter sold separately [c:${charging}][c:${unrelated}].`;
+
+    const result = checkAnswerConsistency(text, chunks);
+
+    expect(result.flaggedSentences).toEqual([]);
+    expect(result.unsupportedClaims).toBe(1);
+    expect(result.verifiedText).toContain(`[c:${charging}]`);
+    expect(result.verifiedText).not.toContain(`[c:${unrelated}]`);
+  });
+});
