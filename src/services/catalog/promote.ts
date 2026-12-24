@@ -25,18 +25,26 @@ import {
 import { FALLBACK_RATES } from '@/lib/regions';
 
 import { generateAliasCandidates } from './aliases';
-import { buildCanonicalKey, buildPhoneSlug, canonicalizeUrl } from './identity';
+import {
+  buildCanonicalKey,
+  buildPhoneSlug,
+  canonicalBrandModel,
+  canonicalizeUrl,
+} from './identity';
 import {
   CatalogPromotionClaimsSchema,
   type CatalogImportIdentity,
   type CatalogPromotionClaims,
 } from './import-schema';
 import {
+  mergeKnownSpec,
+  phoneSpecToCatalogProjectionInput,
   projectPhoneSpec,
   SPEC_COMPLETENESS_ENRICH_THRESHOLD,
   specCompleteness,
 } from './spec-project';
 import { sha256Hex } from './snapshots';
+import { applyVerifiedSpec, isArchivedSlug, verifiedEntry } from './verified-specs';
 import { validateCatalogCandidate, type CatalogValidationIssue } from './validation';
 import { activeCatalogCandidateSql } from './eligibility';
 
@@ -90,7 +98,7 @@ export function buildPromotionPlan(input: PromotionPlanInput): PromotionPlan {
     };
   }
 
-  const claims = parsed.data;
+  const claims = { ...parsed.data, ...canonicalBrandModel(parsed.data.brand, parsed.data.model) };
   const projection = projectPhoneSpec(claims.spec);
   const projectedSpec = projection.spec;
   const validationIssues = validateCatalogCandidate({
@@ -136,8 +144,10 @@ export function buildPromotionPlan(input: PromotionPlanInput): PromotionPlan {
   }
 
   const slug = claims.slug ?? buildPhoneSlug(claims.brand, claims.model);
+  // A key computed from the source's spelling of the brand would miss the phone stored under the usual one.
+  const renamed = claims.brand !== parsed.data.brand || claims.model !== parsed.data.model;
   const canonicalKey =
-    input.canonicalKey ??
+    (renamed ? undefined : input.canonicalKey) ??
     buildCanonicalKey({
       brand: claims.brand,
       model: claims.model,
@@ -271,11 +281,13 @@ export async function promoteCatalogCandidate(
 
   return db.transaction(async (tx) => {
     const existingPhoneId = existingMatches[0];
+    let stored: StoredPhone | null = null;
     if (existingPhoneId) {
       const [existing] = await tx
-        .select({ status: phones.status })
+        .select({ status: phones.status, slug: phones.slug, specJson: phones.specJson })
         .from(phones)
         .where(eq(phones.id, existingPhoneId));
+      stored = existing ?? null;
       if (existing?.status === 'archived') {
         await tx
           .update(catalogCandidates)
@@ -334,27 +346,57 @@ export async function promoteCatalogCandidate(
       };
     }
 
+    if (isArchivedSlug(stored?.slug ?? plan.slug!)) {
+      await tx
+        .update(catalogCandidates)
+        .set({
+          status: 'skipped',
+          decision: 'skip',
+          issueCodes: ['archived_candidate'],
+          retryAfter: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(catalogCandidates.id, candidateId));
+      return {
+        action: 'blocked',
+        slug: plan.slug,
+        issues: [
+          {
+            severity: 'blocker',
+            code: 'archived_candidate',
+            message: 'this entry was reviewed and is not a phone model',
+          },
+        ],
+        aliasesInserted: 0,
+        configurationsInserted: 0,
+        mediaInserted: 0,
+      };
+    }
+
+    const write = planForWrite(plan, stored);
     const phoneId =
       existingPhoneId ??
-      (await tx.insert(phones).values(phoneInsertValues(plan)).returning({ id: phones.id }))[0]?.id;
+      (await tx.insert(phones).values(phoneInsertValues(write)).returning({ id: phones.id }))[0]
+        ?.id;
     if (!phoneId) throw new Error('phone insert returned no row');
 
     if (existingPhoneId) {
       await tx
         .update(phones)
         .set({
-          ...phoneUpdateValues(plan),
+          ...phoneUpdateValues(write),
           updatedAt: sql`now()`,
         })
         .where(eq(phones.id, existingPhoneId));
     }
 
-    await insertIdentities(tx, phoneId, plan.identities);
-    const aliasCount = await insertAliases(tx, phoneId, plan);
-    const configCount = await insertConfigurations(tx, phoneId, plan);
-    const mediaCount = await insertMedia(tx, phoneId, plan);
+    await insertIdentities(tx, phoneId, write.identities);
+    const aliasCount = await insertAliases(tx, phoneId, write);
+    const configCount = await insertConfigurations(tx, phoneId, write);
+    const mediaCount = await insertMedia(tx, phoneId, write);
+    // Claims record what the source said, so they take the plan before stored values and verified facts.
     await insertPromotionClaims(tx, phoneId, candidateId, candidate, plan);
-    await upsertRegionalDetails(tx, phoneId, plan);
+    await upsertRegionalDetails(tx, phoneId, write);
 
     const lowCompleteness = plan.specCompleteness < SPEC_COMPLETENESS_ENRICH_THRESHOLD;
 
@@ -376,13 +418,59 @@ export async function promoteCatalogCandidate(
     return {
       action: existingPhoneId ? 'updated' : 'created',
       phoneId,
-      slug: plan.slug,
+      slug: write.slug,
       issues: plan.issues.filter((issue) => issue.severity !== 'blocker'),
       aliasesInserted: aliasCount,
       configurationsInserted: configCount,
       mediaInserted: mediaCount,
     };
   });
+}
+
+interface StoredPhone {
+  readonly slug: string;
+  readonly specJson: unknown;
+}
+
+/**
+ * The plan as it will be written. Stored values the source says nothing about are kept, then the phone's verified
+ * facts are applied, so a refresh cannot replace a sourced value with a guess.
+ */
+export function planForWrite(plan: PromotionPlan, stored: StoredPhone | null): PromotionPlan {
+  if (!plan.claims || !plan.spec || !plan.slug) return plan;
+  const slug = stored?.slug ?? plan.slug;
+  const facts = verifiedEntry(slug);
+
+  const merged = mergeKnownSpec((stored?.specJson ?? {}) as Record<string, unknown>, plan.spec);
+  // A stored spec that no longer parses cannot be merged; the incoming one is used on its own then.
+  const combined = PhoneSpecSchema.safeParse(applyVerifiedSpec(slug, merged));
+  const spec = combined.success
+    ? combined.data
+    : PhoneSpecSchema.parse(applyVerifiedSpec(slug, plan.spec));
+
+  const claims = {
+    ...plan.claims,
+    brand: facts?.brand ?? plan.claims.brand,
+    model: facts?.model ?? plan.claims.model,
+    launchDate: facts?.launchDate ?? plan.claims.launchDate,
+    releasedAt: facts?.launchDate ?? plan.claims.releasedAt,
+    msrpUsd: facts?.msrpUsd ?? plan.claims.msrpUsd,
+  };
+  const renamed = Boolean(facts?.brand ?? facts?.model ?? facts?.launchDate);
+  return {
+    ...plan,
+    slug,
+    claims,
+    spec,
+    canonicalKey: renamed
+      ? buildCanonicalKey({
+          brand: claims.brand,
+          model: claims.model,
+          launchDate: claims.launchDate,
+        })
+      : plan.canonicalKey,
+    specCompleteness: specCompleteness(phoneSpecToCatalogProjectionInput(spec)),
+  };
 }
 
 function extractPromotionClaims(claimsJson: unknown): unknown {
@@ -757,6 +845,8 @@ async function upsertRegionalDetails(
           exchangeRateUsed: String(rate),
           updatedAt: new Date(),
         },
+        // A real India price is never replaced by a converted US one.
+        setWhere: eq(phoneRegionalDetails.isEstimated, true),
       });
   }
 }

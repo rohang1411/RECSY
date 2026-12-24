@@ -72,6 +72,8 @@ export const PhoneSpecSchema = z.object({
   ram_gb: z.number().int().positive(),
   storage_options_gb: z.array(z.number().int().positive()).min(1),
   rear_cameras: z.array(RearCameraSchema).min(1).optional(),
+  /** True only when `rear_cameras` is known to list every rear camera, so a missing type really is absent. */
+  rear_cameras_complete: z.boolean().optional(),
   front_camera: FrontCameraSchema.optional(),
   battery_mah: z.number().int().positive(),
   charging: ChargingSchema,

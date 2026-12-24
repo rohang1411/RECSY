@@ -48,6 +48,23 @@ describe('revalidatePublicTags client', () => {
     expect(verifyHmacSha256(`${sentTimestamp}.${sentBody}`, sentSignature, secret)).toBe(true);
   });
 
+  it('splits more tags than one request may carry', async () => {
+    process.env.REVALIDATE_URL = 'http://localhost:3000/api/internal/revalidate';
+    process.env.REVALIDATE_SECRET = 'test-secret-at-least-32-characters-long!';
+    const sizes: number[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      sizes.push((JSON.parse(String(init?.body)) as { tags: string[] }).tags.length);
+      return new Response('{}', { status: 200 });
+    });
+
+    await revalidatePublicTags(
+      Array.from({ length: 92 }, (_, i) => `phone:p${i}`),
+      'bulk',
+    );
+
+    expect(sizes).toEqual([50, 42]);
+  });
+
   it('never throws even when network errors out on all attempts', async () => {
     process.env.REVALIDATE_URL = 'http://localhost:3000/api/internal/revalidate';
     process.env.REVALIDATE_SECRET = 'test-secret-at-least-32-characters-long!';

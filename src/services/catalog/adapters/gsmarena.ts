@@ -5,6 +5,7 @@ import { PhoneSpecSchema, type PhoneSpec } from '@/features/phones/schema';
 import { makePoliteHttp } from '@/services/ingest/http';
 import { NotFoundError } from '@/lib/errors';
 
+import { dropUnstatedClaims } from '../spec-project';
 import { mergeGsmarenaSpecs, parseGsmarenaRows } from './gsmarena-parse';
 
 const GSMARENA_HOST = 'www.gsmarena.com';
@@ -103,7 +104,7 @@ ${JSON.stringify(specs, null, 2)}`;
       },
     });
 
-    return mergeGsmarenaSpecs(value, parsed);
+    return mergeGsmarenaSpecs(dropUnstatedClaims(value, JSON.stringify(specs)), parsed);
   } catch (err) {
     if (err instanceof NotFoundError && String(err.message).includes('robots.txt disallowed')) {
       return null;

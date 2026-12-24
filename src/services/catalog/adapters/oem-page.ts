@@ -10,6 +10,7 @@
 import { parseHTML } from 'linkedom';
 
 import type { CatalogImportRecord } from '../import-schema';
+import { parseRearCameraList, parseWifiGeneration } from './spec-text';
 import { canonicalizeUrl, normalizeIdentityText } from '../identity';
 
 export interface OemPageExtractionInput {
@@ -251,14 +252,9 @@ function parseStorageOptions(value: string): number[] {
 function parseRearCameras(value: string): CatalogImportRecord['spec']['rearCameras'] {
   const rearSection =
     value.match(/(?:rear|main)\s+camera(?:s)?\s*:?\s*([^]{0,260})/i)?.[1] ??
-    value.match(/camera(?:s)?\s*:?\s*([^]{0,220})/i)?.[1] ??
-    value;
-  const matches = [...rearSection.matchAll(/(\d+(?:\.\d+)?)\s*mp/gi)].slice(0, 5);
-  if (matches.length === 0) return undefined;
-  return matches.map((match, index) => ({
-    type: cameraTypeForIndex(index),
-    mp: Number(match[1]),
-  }));
+    value.match(/camera(?:s)?\s*:?\s*([^]{0,220})/i)?.[1];
+  // Without a camera heading, any "MP" on the page could be the selfie camera or an accessory.
+  return parseRearCameraList(rearSection?.split(/\b(?:front|selfie)\b/i)[0]);
 }
 
 function parseFrontCamera(value: string): CatalogImportRecord['spec']['frontCamera'] {
@@ -277,10 +273,13 @@ function parseCharging(value: string): CatalogImportRecord['spec']['charging'] {
     value.match(/(?:wired|charging)[^\d]{0,30}(\d{1,3})\s*w/i);
   const wireless =
     value.match(/(\d{1,3})\s*w\s*wireless/i) ?? value.match(/wireless[^\d]{0,30}(\d{1,3})\s*w/i);
-  const mentionsCharging = /charging|adapter|\bw\b/i.test(value);
   return {
     wired_w: wired ? Number.parseInt(wired[1]!, 10) : undefined,
-    wireless_w: wireless ? Number.parseInt(wireless[1]!, 10) : mentionsCharging ? 0 : undefined,
+    wireless_w: wireless
+      ? Number.parseInt(wireless[1]!, 10)
+      : /\bno wireless charging\b/i.test(value)
+        ? 0
+        : undefined,
   };
 }
 
@@ -304,7 +303,7 @@ function parseOs(value: string): string | undefined {
 
 function parseConnectivity(value: string): CatalogImportRecord['spec']['connectivity'] {
   return {
-    wifi: value.match(/wi-?fi\s*(?:\d|[a-z]|802\.11)[\w .-]*/i)?.[0]?.trim(),
+    wifi: parseWifiGeneration(value),
     bluetooth: value.match(/bluetooth\s*([\d.]+)/i)?.[1],
     nfc: hasNfc(value),
     usb: value.match(/usb(?:\s*type-?c|-c|[\w .-]*)/i)?.[0]?.trim(),
@@ -374,10 +373,13 @@ function absoluteUrl(value: string | undefined, base: string): string | undefine
   }
 }
 
+/** The domain's own name, not its subdomain: "shop.fairphone.com" is Fairphone, not Shop. */
 function inferBrandFromHost(url: string): string | undefined {
-  const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase();
-  const firstPart = host.split('.')[0];
-  return firstPart ? firstPart[0]!.toUpperCase() + firstPart.slice(1) : undefined;
+  const labels = new URL(url).hostname.toLowerCase().split('.');
+  // "sony.co.uk" and "samsung.com.cn" carry a second-level suffix before the country.
+  const suffix = labels.length > 2 && /^(?:co|com|net|org)$/.test(labels.at(-2)!) ? 2 : 1;
+  const name = labels.at(-1 - suffix);
+  return name ? name[0]!.toUpperCase() + name.slice(1) : undefined;
 }
 
 const CONTRACT_MANUFACTURERS = new Set([
@@ -416,12 +418,6 @@ function normalizeWhitespace(value: string): string {
 function hasNfc(value: string): boolean | undefined {
   if (/\b(?:no|without)\s+nfc\b/i.test(value)) return false;
   return /\bnfc\b/i.test(value) ? true : undefined;
-}
-
-function cameraTypeForIndex(
-  index: number,
-): 'main' | 'ultrawide' | 'telephoto' | 'periscope' | 'macro' {
-  return index === 0 ? 'main' : index === 1 ? 'ultrawide' : index === 2 ? 'telephoto' : 'macro';
 }
 
 function numberFromMatch(match: RegExpMatchArray | null | undefined): number | undefined {

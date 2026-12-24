@@ -15,6 +15,7 @@ export interface CatalogSpecProjectionInput {
   readonly ramGb?: number;
   readonly storageOptionsGb?: readonly number[];
   readonly rearCameras?: PhoneSpec['rear_cameras'];
+  readonly rearCamerasComplete?: boolean;
   readonly frontCamera?: PhoneSpec['front_camera'];
   readonly batteryMah?: number;
   readonly charging?: Partial<PhoneSpec['charging']>;
@@ -50,87 +51,39 @@ export const CORE_SPEC_FIELDS = [
 export const SPEC_COMPLETENESS_PROMOTE_OK = 1.0;
 export const SPEC_COMPLETENESS_ENRICH_THRESHOLD = 0.7;
 
-export interface ProjectPhoneSpecOptions {
-  readonly allowEstimatedLaunchSpecs?: boolean;
-  readonly brand?: string;
-}
-
-export function populateLaunchDaySpecEstimates(
-  input: CatalogSpecProjectionInput,
-  brand?: string,
-): CatalogSpecProjectionInput {
-  let ramGb = input.ramGb;
-  let batteryMah = input.batteryMah;
-
-  const hasCorePlatform =
-    input.display?.size_in != null &&
-    Boolean(input.display?.resolution) &&
-    Boolean(input.chipset) &&
-    Boolean(input.storageOptionsGb && input.storageOptionsGb.length > 0);
-
-  if (!hasCorePlatform) {
-    return input;
-  }
-
-  if (ramGb == null && input.chipset) {
-    if (/a(?:1[6-9]|2[0-9])|snapdragon\s*8|tensor\s*g[3-9]|dimensity\s*9/i.test(input.chipset)) {
-      ramGb = 8;
-    } else {
-      ramGb = 6;
-    }
-  }
-
-  if (batteryMah == null && input.display?.size_in) {
-    const isApple =
-      brand?.toLowerCase() === 'apple' || /bionic|apple\s*a/i.test(input.chipset ?? '');
-    if (input.display.size_in >= 6.7) {
-      batteryMah = isApple ? 4400 : 5000;
-    } else {
-      batteryMah = isApple ? 3300 : 4000;
-    }
-  }
-
-  return {
-    ...input,
-    ramGb,
-    batteryMah,
-  };
-}
-
-export function projectPhoneSpec(
-  input: CatalogSpecProjectionInput,
-  opts?: ProjectPhoneSpecOptions,
-): ProjectionResult {
-  const normalizedInput = opts?.allowEstimatedLaunchSpecs
-    ? populateLaunchDaySpecEstimates(input, opts.brand)
-    : input;
-  const missing = findMissingCoreFields(normalizedInput, opts);
+/**
+ * Missing required values stay missing. They are never estimated: a guessed battery or RAM figure is stored and
+ * shown exactly like a real one.
+ */
+export function projectPhoneSpec(input: CatalogSpecProjectionInput): ProjectionResult {
+  const missing = findMissingCoreFields(input);
   if (missing.length > 0) {
     return { ok: false, missing, issues: [] };
   }
 
   const candidate = {
     display: {
-      size_in: normalizedInput.display!.size_in,
-      resolution: normalizedInput.display!.resolution,
-      refresh_rate_hz: normalizedInput.display!.refresh_rate_hz,
-      panel_type: normalizedInput.display!.panel_type,
-      peak_brightness_nits: normalizedInput.display!.peak_brightness_nits,
-      features: [...(normalizedInput.display!.features ?? [])],
+      size_in: input.display!.size_in,
+      resolution: input.display!.resolution,
+      refresh_rate_hz: input.display!.refresh_rate_hz,
+      panel_type: input.display!.panel_type,
+      peak_brightness_nits: input.display!.peak_brightness_nits,
+      features: [...(input.display!.features ?? [])],
     },
-    chipset: normalizedInput.chipset,
-    process_nm: normalizedInput.processNm,
-    ram_gb: normalizedInput.ramGb,
-    storage_options_gb: [...normalizedInput.storageOptionsGb!],
-    rear_cameras: normalizedInput.rearCameras,
-    front_camera: normalizedInput.frontCamera,
-    battery_mah: normalizedInput.batteryMah,
+    chipset: input.chipset,
+    process_nm: input.processNm,
+    ram_gb: input.ramGb,
+    storage_options_gb: [...input.storageOptionsGb!],
+    rear_cameras: input.rearCameras,
+    rear_cameras_complete: input.rearCamerasComplete,
+    front_camera: input.frontCamera,
+    battery_mah: input.batteryMah,
     charging: {
-      wired_w: normalizedInput.charging?.wired_w,
-      wireless_w: normalizedInput.charging?.wireless_w,
-      reverse_wireless_w: normalizedInput.charging?.reverse_wireless_w,
+      wired_w: input.charging?.wired_w,
+      wireless_w: input.charging?.wireless_w,
+      reverse_wireless_w: input.charging?.reverse_wireless_w,
     },
-    weight_g: normalizedInput.weightG,
+    weight_g: input.weightG,
     dimensions_mm: input.dimensionsMm,
     os: input.os,
     update_policy: input.updatePolicy,
@@ -141,6 +94,9 @@ export function projectPhoneSpec(
       ir_blaster: input.connectivity?.ir_blaster,
       usb: input.connectivity?.usb,
       sim: input.connectivity?.sim,
+      network_5g: input.connectivity?.network_5g,
+      jack_3_5mm: input.connectivity?.jack_3_5mm,
+      card_slot: input.connectivity?.card_slot,
     },
     ip_rating: input.ipRating,
     colors: [...(input.colors ?? [])],
@@ -167,6 +123,7 @@ export function phoneSpecToCatalogProjectionInput(spec: PhoneSpec): CatalogSpecP
     ramGb: spec.ram_gb,
     storageOptionsGb: spec.storage_options_gb,
     rearCameras: spec.rear_cameras,
+    rearCamerasComplete: spec.rear_cameras_complete,
     frontCamera: spec.front_camera,
     batteryMah: spec.battery_mah,
     charging: spec.charging,
@@ -182,23 +139,73 @@ export function phoneSpecToCatalogProjectionInput(spec: PhoneSpec): CatalogSpecP
   };
 }
 
-export function findMissingCoreFields(
-  input: CatalogSpecProjectionInput,
-  opts?: ProjectPhoneSpecOptions,
-): string[] {
-  const normalized = opts?.allowEstimatedLaunchSpecs
-    ? populateLaunchDaySpecEstimates(input, opts.brand)
-    : input;
+export function findMissingCoreFields(input: CatalogSpecProjectionInput): string[] {
   const missing: string[] = [];
-  if (normalized.display?.size_in == null) missing.push('display.size_in');
-  if (!normalized.display?.resolution) missing.push('display.resolution');
-  if (!normalized.chipset) missing.push('chipset');
-  if (normalized.ramGb == null) missing.push('ram_gb');
-  if (!normalized.storageOptionsGb || normalized.storageOptionsGb.length === 0) {
+  if (input.display?.size_in == null) missing.push('display.size_in');
+  if (!input.display?.resolution) missing.push('display.resolution');
+  if (!input.chipset) missing.push('chipset');
+  if (input.ramGb == null) missing.push('ram_gb');
+  if (!input.storageOptionsGb || input.storageOptionsGb.length === 0) {
     missing.push('storage_options_gb');
   }
-  if (normalized.batteryMah == null) missing.push('battery_mah');
+  if (input.batteryMah == null) missing.push('battery_mah');
   return missing;
+}
+
+/**
+ * Clears what a language model cannot know from the text: that a camera list is complete, or that a phone lacks a
+ * feature the source never mentions.
+ */
+export function dropUnstatedClaims(spec: PhoneSpec, sourceText: string): PhoneSpec {
+  const connectivity = { ...spec.connectivity };
+  if (connectivity.nfc === false && !/\b(?:no|without)\s+nfc\b/i.test(sourceText)) {
+    delete connectivity.nfc;
+  }
+  if (connectivity.jack_3_5mm === false && !/(?:3\.5\s*mm|headphone|audio)/i.test(sourceText)) {
+    delete connectivity.jack_3_5mm;
+  }
+  if (connectivity.card_slot === false && !/(?:card slot|microsd|memory card)/i.test(sourceText)) {
+    delete connectivity.card_slot;
+  }
+  const charging = { ...spec.charging };
+  if (charging.wireless_w === 0 && !/no wireless charging/i.test(sourceText)) {
+    delete charging.wireless_w;
+  }
+  const out = { ...spec, connectivity, charging };
+  delete out.rear_cameras_complete;
+  return out;
+}
+
+const GROUPS = new Set(['display', 'charging', 'connectivity']);
+
+const isUnknown = (value: unknown) =>
+  value === undefined || value === null || (Array.isArray(value) && value.length === 0);
+
+/**
+ * A refreshed spec laid over the stored one, so a source that says nothing about a field does not erase it. A
+ * camera list that is known to be complete is not replaced by one that is not.
+ */
+export function mergeKnownSpec(
+  stored: Readonly<Record<string, unknown>>,
+  incoming: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...stored };
+  for (const [key, value] of Object.entries(incoming)) {
+    if (isUnknown(value)) continue;
+    if (GROUPS.has(key)) {
+      const known = Object.entries(value as Record<string, unknown>).filter(
+        ([, v]) => !isUnknown(v),
+      );
+      out[key] = { ...(stored[key] as object | undefined), ...Object.fromEntries(known) };
+    } else {
+      out[key] = value;
+    }
+  }
+  if (stored.rear_cameras_complete === true && incoming.rear_cameras_complete !== true) {
+    out.rear_cameras = stored.rear_cameras;
+    out.rear_cameras_complete = true;
+  }
+  return out;
 }
 
 export function findMissingProjectionFields(input: CatalogSpecProjectionInput): string[] {

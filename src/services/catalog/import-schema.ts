@@ -8,6 +8,8 @@
  */
 import { z } from 'zod';
 
+import { ConnectivitySchema } from '@/features/phones/schema';
+
 const RearCameraTypeSchema = z.enum([
   'main',
   'ultrawide',
@@ -47,6 +49,7 @@ const SpecProjectionInputSchema = z.object({
   ramGb: z.number().int().positive().optional(),
   storageOptionsGb: z.array(z.number().int().positive()).optional(),
   rearCameras: z.array(RearCameraSchema).optional(),
+  rearCamerasComplete: z.boolean().optional(),
   frontCamera: FrontCameraSchema.optional(),
   batteryMah: z.number().int().positive().optional(),
   charging: z
@@ -66,16 +69,8 @@ const SpecProjectionInputSchema = z.object({
     .optional(),
   os: z.string().optional(),
   updatePolicy: z.string().optional(),
-  connectivity: z
-    .object({
-      wifi: z.string().optional(),
-      bluetooth: z.string().optional(),
-      nfc: z.boolean().optional(),
-      ir_blaster: z.boolean().optional(),
-      usb: z.string().optional(),
-      sim: z.string().optional(),
-    })
-    .optional(),
+  // The stored shape, so no connectivity field is dropped on the way to the database.
+  connectivity: ConnectivitySchema.optional(),
   ipRating: z.string().optional(),
   colors: z.array(z.string()).optional(),
   foldable: z.boolean().optional(),

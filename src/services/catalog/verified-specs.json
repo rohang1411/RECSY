@@ -1,0 +1,3158 @@
+{
+  "checkedOn": "2026-12-24",
+  "archived": {
+    "shop-switch-to-fair-switch-to-the-fairphone-gen-6": "A shop page headline was promoted as a phone. The phone itself is fairphone-gen-6-plus.",
+    "apple-iphone-fold": "Placeholder for a rumoured name. The released foldable is apple-iphone-duo."
+  },
+  "phones": {
+    "apple-iphone-15": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392500572"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3349,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 60
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 171,
+        "ram_gb": 6,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-15-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392500572"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4383,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 60
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 201,
+        "ram_gb": 6,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-15-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1386169111"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3274,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512, 1024],
+        "weight_g": 187,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-15-pro-max": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1386169111"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "periscope",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4422,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 221,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-16": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393108226"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3561,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 60
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 170,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-16-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393108226"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4674,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 60,
+          "resolution": "2796x1290"
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 199,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "unset": ["dimensions_mm"]
+    },
+    "apple-iphone-16-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1387364080"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "periscope",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3582,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512, 1024],
+        "weight_g": 199,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-16-pro-max": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1387364080"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "periscope",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4685,
+        "display": {
+          "size_in": 6.9,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 227,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-16e": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1389596556"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4005,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 60
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 167,
+        "ram_gb": 8,
+        "charging": {
+          "wireless_w": 7.5
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 599,
+      "priceSource": "https://en.wikipedia.org/w/index.php?oldid=1389596556"
+    },
+    "apple-iphone-17": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393107551"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3692,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 177,
+        "ram_gb": 8,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 899,
+      "priceSource": "https://www.tomsguide.com/phones/iphones/apple-quietly-jacks-the-prices-of-the-iphone-16-iphone-17-and-iphone-air-heres-how-much-youll-pay-now"
+    },
+    "apple-iphone-17-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392740076"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "periscope",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4252,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 206,
+        "ram_gb": 12,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 1099,
+      "priceSource": "https://www.tomsguide.com/phones/iphones/apple-quietly-jacks-the-prices-of-the-iphone-16-iphone-17-and-iphone-air-heres-how-much-youll-pay-now"
+    },
+    "apple-iphone-17-pro-max": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392740076"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "periscope",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5088,
+        "display": {
+          "size_in": 6.9,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024, 2048],
+        "weight_g": 233,
+        "ram_gb": 12,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "apple-iphone-17e": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392545665"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4005,
+        "display": {
+          "size_in": 6.1
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 169,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false
+        }
+      },
+      "launchDate": "2026-03-11",
+      "msrpUsd": 699,
+      "priceSource": "https://en.wikipedia.org/w/index.php?oldid=1392545665"
+    },
+    "apple-iphone-18-pro": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1393110483",
+        "https://www.apple.com/iphone-18-pro/specs/"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "periscope",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4288,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120,
+          "resolution": "2622x1206"
+        },
+        "storage_options_gb": [256, 512, 1024, 2048],
+        "weight_g": 211,
+        "ram_gb": 12,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "dimensions_mm": {
+          "h": 150.0,
+          "w": 71.9,
+          "d": 8.75
+        }
+      },
+      "launchDate": "2026-09-18",
+      "msrpUsd": 1199,
+      "priceSource": "https://www.macrumors.com/2026/09/12/how-much-each-iphone-18-pro-model-costs/"
+    },
+    "apple-iphone-18-pro-max": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1393110483",
+        "https://www.apple.com/iphone-18-pro/specs/"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "periscope",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5567,
+        "display": {
+          "size_in": 6.9,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024, 2048],
+        "weight_g": 249,
+        "ram_gb": 12,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 1299,
+      "priceSource": "https://www.macrumors.com/2026/09/12/how-much-each-iphone-18-pro-model-costs/"
+    },
+    "apple-iphone-air": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1391721270"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3149,
+        "display": {
+          "size_in": 6.5,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 165,
+        "ram_gb": 12,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2025-09-19",
+      "msrpUsd": 1099,
+      "priceSource": "https://en.wikipedia.org/w/index.php?oldid=1391721270"
+    },
+    "apple-iphone-duo": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393101894"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4883,
+        "display": {
+          "size_in": 7.6,
+          "resolution": "2670x1878"
+        },
+        "storage_options_gb": [256, 512, 1024, 2048],
+        "weight_g": 254,
+        "ram_gb": 12,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-10-23",
+      "msrpUsd": 1999,
+      "priceSource": "https://www.channelinsider.com/apple/news-apple-iphone-duo-1999-launch/"
+    },
+    "fairphone-gen-6-plus": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1391579714",
+        "https://support.fairphone.com/hc/en-us/articles/38163410726546-Camera-features-and-specifications-for-The-Fairphone-Gen-6-Gen-6",
+        "https://uk.pcmag.com/mobile-phones/168927/fairphone-6-review-sustainable-repairable-and-in-need-of-more-polish"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4415,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256],
+        "weight_g": 193,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 30
+        },
+        "connectivity": {
+          "card_slot": true,
+          "nfc": true,
+          "jack_3_5mm": false
+        },
+        "chipset": "Qualcomm Snapdragon 7s Gen 4",
+        "os": "Android 15",
+        "colors": ["Cobalt Blue", "Forest Green", "Horizon Black", "Cloud White"]
+      },
+      "launchDate": "2026-08-18"
+    },
+    "google-pixel-10": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390750274"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          },
+          {
+            "type": "telephoto",
+            "mp": 10.8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4970,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 204,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 29,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2025-08-28"
+    },
+    "google-pixel-10-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1379535061"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4870,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512, 1024],
+        "weight_g": 207,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2025-08-28"
+    },
+    "google-pixel-10-pro-fold": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1387508437"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 10.5
+          },
+          {
+            "type": "telephoto",
+            "mp": 10.8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5015,
+        "display": {
+          "size_in": 8.0,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 258,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2025-10-09"
+    },
+    "google-pixel-10-pro-xl": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1379535061"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5200,
+        "display": {
+          "size_in": 6.8,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 232,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "highlights": [
+          "6.8-inch Super Actua display",
+          "45W wired charging",
+          "16GB RAM",
+          "5200 mAh battery"
+        ]
+      },
+      "launchDate": "2025-08-28",
+      "msrpUsd": 1199,
+      "priceSource": "https://store.google.com/product/pixel_10_pro?hl=en-US"
+    },
+    "google-pixel-10a": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1376840375"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5100,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 184,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 10
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-03-05",
+      "msrpUsd": 499,
+      "priceSource": "https://us.smartprix.com/mobiles/google-brand"
+    },
+    "google-pixel-11": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390445205"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          },
+          {
+            "type": "telephoto",
+            "mp": 10.8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4985,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 197,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-08-20",
+      "msrpUsd": 899,
+      "priceSource": "https://blog.google/products-and-platforms/devices/pixel/buy-pixel-11-phones-pixel-5-watch/"
+    },
+    "google-pixel-11-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392829961"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4850,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 204,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-08-20",
+      "msrpUsd": 1099,
+      "priceSource": "https://blog.google/products-and-platforms/devices/pixel/buy-pixel-11-phones-pixel-5-watch/"
+    },
+    "google-pixel-11-pro-fold": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1380320314"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 10.5
+          },
+          {
+            "type": "telephoto",
+            "mp": 10.8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4806,
+        "display": {
+          "size_in": 8.0,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 239,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-08-20",
+      "msrpUsd": 1899,
+      "priceSource": "https://blog.google/products-and-platforms/devices/pixel/buy-pixel-11-phones-pixel-5-watch/"
+    },
+    "google-pixel-11-pro-xl": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392829961"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5115,
+        "display": {
+          "size_in": 6.8,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 226,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-08-20",
+      "msrpUsd": 1299,
+      "priceSource": "https://blog.google/products-and-platforms/devices/pixel/buy-pixel-11-phones-pixel-5-watch/"
+    },
+    "google-pixel-7": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390132354"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4355,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 197,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 20,
+          "wireless_w": 20
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 599,
+      "priceSource": "https://9to5google.com/2023/02/14/oneplus-11-vs-pixel-7/"
+    },
+    "google-pixel-7-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390132354"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 212,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 23,
+          "wireless_w": 23
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 899,
+      "priceSource": "https://9to5google.com/2023/02/14/oneplus-11-vs-pixel-7/"
+    },
+    "google-pixel-7a": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1380320343"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 64
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4385,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128],
+        "weight_g": 193.5,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 18,
+          "wireless_w": 7.5
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 499,
+      "priceSource": "https://www.bgr.com/tech/the-599-nothing-phone-2-is-finally-here-forget-about-the-pixel-7a"
+    },
+    "google-pixel-8": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1383488764"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4575,
+        "display": {
+          "size_in": 6.2,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 187,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 27,
+          "wireless_w": 18
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-8-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1383488764"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5050,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512, 1024],
+        "weight_g": 213,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 23
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-8a": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1369031021"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 64
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4492,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 188,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 18,
+          "wireless_w": 7.5
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-9": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1385007655"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4700,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 198,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 27,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-9-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1385007655"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4700,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512, 1024],
+        "weight_g": 199,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 27,
+          "wireless_w": 21
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-9-pro-fold": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1386439226"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 10.5
+          },
+          {
+            "type": "telephoto",
+            "mp": 10.8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4650,
+        "display": {
+          "size_in": 8.0,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 257,
+        "ram_gb": 16,
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-9-pro-xl": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1385007655"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          },
+          {
+            "type": "telephoto",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5060,
+        "display": {
+          "size_in": 6.8,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512, 1024],
+        "weight_g": 221,
+        "ram_gb": 16,
+        "charging": {
+          "wired_w": 37,
+          "wireless_w": 23
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-9a": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1369030911"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5100,
+        "display": {
+          "size_in": 6.3,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 185.9,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 23,
+          "wireless_w": 7.5
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "google-pixel-fold": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1379162991"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 10.8
+          },
+          {
+            "type": "telephoto",
+            "mp": 10.8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4821,
+        "display": {
+          "size_in": 7.6,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 283,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 30
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "motorola-edge-50-fusion": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1381884194"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 13
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 144
+        },
+        "charging": {
+          "wired_w": 68
+        },
+        "connectivity": {
+          "card_slot": false
+        }
+      }
+    },
+    "nothing-cmf-phone-2-pro": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1388120659",
+        "https://www.reddit.com/r/CMFTech/comments/1pdvfb0/the_only_issue_i_have_with_the_phone_2_pro/"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.77
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 185,
+        "charging": {
+          "wired_w": 33
+        },
+        "connectivity": {
+          "card_slot": true,
+          "jack_3_5mm": false
+        }
+      }
+    },
+    "nothing-phone-2": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1383526138",
+        "https://www.techgoondu.com/2023/07/31/nothing-phone-2-review-excellent-on-many-fronts-but-camera-needs-ultrawide-night-mode/"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4700,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 201.2,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false
+        }
+      }
+    },
+    "nothing-phone-2a": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384315720"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 190,
+        "charging": {
+          "wired_w": 45
+        }
+      }
+    },
+    "nothing-phone-2a-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384315720"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256],
+        "weight_g": 190,
+        "charging": {
+          "wired_w": 50
+        }
+      }
+    },
+    "nothing-phone-3a": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1383526675"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.77,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 201,
+        "charging": {
+          "wired_w": 50
+        },
+        "connectivity": {
+          "nfc": true
+        }
+      },
+      "msrpUsd": 379,
+      "priceSource": "https://www.notebookcheck.net/Nothing-Phone-3a-series-makes-its-way-to-the-US-with-a-379-starting-price.972258.0.html",
+      "launchDate": "2025-03-04"
+    },
+    "nothing-phone-3a-pro": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1383526675",
+        "https://zblesk.net/blog/smartphones-without-a-headphone-jack-are-dumb/"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "periscope",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.77,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 211,
+        "charging": {
+          "wired_w": 50
+        },
+        "connectivity": {
+          "nfc": true,
+          "jack_3_5mm": false
+        }
+      }
+    },
+    "oneplus-11": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1382785050"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 32
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 205,
+        "charging": {
+          "wired_w": 100,
+          "wireless_w": 0
+        }
+      },
+      "launchDate": "2023-01-09",
+      "msrpUsd": 699,
+      "priceSource": "https://www.tomsguide.com/reviews/oneplus-11"
+    },
+    "oneplus-12": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1385211187"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "periscope",
+            "mp": 64
+          },
+          {
+            "type": "ultrawide",
+            "mp": 48
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5400,
+        "display": {
+          "size_in": 6.82,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 220,
+        "charging": {
+          "wired_w": 100,
+          "wireless_w": 50
+        }
+      }
+    },
+    "oneplus-12r": {
+      "sources": ["https://www.oneplus.com/global/12r/specs"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5500,
+        "weight_g": 207,
+        "charging": {
+          "wired_w": 100,
+          "wireless_w": 0
+        }
+      }
+    },
+    "oneplus-13": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1382785324"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "periscope",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 6000,
+        "display": {
+          "size_in": 6.82,
+          "refresh_rate_hz": 120
+        },
+        "weight_g": 210,
+        "charging": {
+          "wired_w": 100,
+          "wireless_w": 50
+        }
+      }
+    },
+    "oneplus-nord-4": {
+      "sources": ["https://www.oneplus.com/global/nord-4/specs"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5500,
+        "display": {
+          "size_in": 6.74
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 199.5,
+        "charging": {
+          "wired_w": 100,
+          "wireless_w": 0
+        }
+      }
+    },
+    "oneplus-open": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1382212500"],
+      "spec": {
+        "battery_mah": 4805,
+        "display": {
+          "size_in": 7.82
+        },
+        "charging": {
+          "wired_w": 67,
+          "wireless_w": 0
+        }
+      }
+    },
+    "samsung-galaxy-a16": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1393073992",
+        "https://sammobile.com/news/galaxy-a16-first-without-3-5mm-headphone-port"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 5
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 200,
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": true
+        },
+        "chipset": "MediaTek Helio G99 (4G) / Exynos 1330 or Dimensity 6300 (5G)",
+        "os": "Android 14 (One UI 6)"
+      },
+      "unset": ["connectivity.nfc", "connectivity.wifi"]
+    },
+    "samsung-galaxy-a17-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392622024"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 5
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 192,
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "card_slot": true
+        },
+        "chipset": "Samsung Exynos 1330"
+      },
+      "msrpUsd": 269.99,
+      "priceSource": "https://www.sammobile.com/news/cheaper-galaxy-phones-price-hiked-usa/"
+    },
+    "samsung-galaxy-a35-5g": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1392623234",
+        "https://en.wikipedia.org/w/index.php?oldid=1393124267"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          },
+          {
+            "type": "macro",
+            "mp": 5
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.6,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 209,
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": true
+        }
+      }
+    },
+    "samsung-galaxy-a36-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393124267"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          },
+          {
+            "type": "macro",
+            "mp": 5
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 195,
+        "charging": {
+          "wired_w": 45
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false
+        }
+      }
+    },
+    "samsung-galaxy-a55-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392623297"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "macro",
+            "mp": 5
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.6,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 213,
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "card_slot": true
+        }
+      }
+    },
+    "samsung-galaxy-a56-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393124212"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "macro",
+            "mp": 5
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 198,
+        "charging": {
+          "wired_w": 45
+        },
+        "connectivity": {
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "samsung-galaxy-a57-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392621704"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "macro",
+            "mp": 5
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 179,
+        "charging": {
+          "wired_w": 45
+        },
+        "connectivity": {
+          "card_slot": false
+        },
+        "os": "Android 16 (One UI 8.5)"
+      },
+      "launchDate": "2026-03-25",
+      "unset": ["connectivity.nfc"],
+      "msrpUsd": 599.99,
+      "priceSource": "https://www.sammobile.com/news/cheaper-galaxy-phones-price-hiked-usa/"
+    },
+    "samsung-galaxy-f15-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1387750938"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 5
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 6000,
+        "display": {
+          "size_in": 6.6,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128],
+        "weight_g": 217,
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "card_slot": true
+        },
+        "chipset": "MediaTek Dimensity 6100+",
+        "os": "Android 14 (One UI 6)"
+      },
+      "unset": ["connectivity.nfc"]
+    },
+    "samsung-galaxy-m15-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392625989"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 5
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 6000,
+        "display": {
+          "size_in": 6.5,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128, 256],
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": true,
+          "card_slot": true
+        },
+        "chipset": "MediaTek Dimensity 6100+",
+        "os": "Android 14 (One UI 6)"
+      },
+      "unset": ["connectivity.nfc", "connectivity.wifi"]
+    },
+    "samsung-galaxy-m16-5g": {
+      "sources": [
+        "https://en.wikipedia.org/w/index.php?oldid=1393073992",
+        "https://www.youtube.com/watch?v=zKq7bjGNbOg"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 5
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 90
+        },
+        "storage_options_gb": [128, 256],
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "card_slot": true,
+          "jack_3_5mm": false
+        },
+        "chipset": "MediaTek Dimensity 6300",
+        "os": "Android 15 (One UI 7)"
+      },
+      "unset": ["connectivity.nfc", "connectivity.wifi"]
+    },
+    "samsung-galaxy-m35-5g": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1388062424"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          },
+          {
+            "type": "macro",
+            "mp": 5
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 6000,
+        "display": {
+          "size_in": 6.6,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 222,
+        "charging": {
+          "wired_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": true
+        },
+        "os": "Android 14 (One UI 6)"
+      },
+      "unset": ["connectivity.nfc", "connectivity.wifi"]
+    },
+    "samsung-galaxy-m36-5g": {
+      "sources": [
+        "https://www.samsung.com/in/smartphones/galaxy-m/galaxy-m36-5g-serene-green-128gb-sm-m366blgdins/"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.7
+        },
+        "os": "Android 15 (One UI 7)"
+      },
+      "unset": ["connectivity.nfc", "connectivity.wifi"]
+    },
+    "samsung-galaxy-s23": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392060212"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 3900,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 120,
+          "resolution": "2340x1080"
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 168,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Gen 2 for Galaxy",
+        "dimensions_mm": {
+          "h": 146.3,
+          "w": 70.9,
+          "d": 7.6
+        }
+      },
+      "unset": ["display.peak_brightness_nits"],
+      "msrpUsd": 799,
+      "priceSource": "https://bgr.com/tech/samsung-announces-galaxy-s23-series-with-799-99-starting-price-and-200mp-camera/"
+    },
+    "samsung-galaxy-s23-fe": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392060212"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4500,
+        "display": {
+          "size_in": 6.4,
+          "refresh_rate_hz": 120,
+          "resolution": "2340x1080"
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 209,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Samsung Exynos 2200 (Snapdragon 8 Gen 1 in the US)",
+        "dimensions_mm": {
+          "h": 158,
+          "w": 76.5,
+          "d": 8.2
+        }
+      },
+      "launchDate": "2023-10-03",
+      "unset": ["display.peak_brightness_nits"],
+      "msrpUsd": 599,
+      "priceSource": "https://m.gsmarena.com/samsung_galaxy_s24_fe_to_be_more_expensive_than_its_predecessor-news-64478.php"
+    },
+    "samsung-galaxy-s23-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392060212"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4700,
+        "display": {
+          "size_in": 6.6,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 195,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Gen 2 for Galaxy"
+      }
+    },
+    "samsung-galaxy-s23-ultra": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392060212"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 200
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          },
+          {
+            "type": "periscope",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.8,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 233,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Gen 2 for Galaxy"
+      }
+    },
+    "samsung-galaxy-s24": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392831463"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4000,
+        "display": {
+          "size_in": 6.2,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 168,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Snapdragon 8 Gen 3 or Exynos 2400 (region dependent)"
+      }
+    },
+    "samsung-galaxy-s24-fe": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392831463"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4700,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120,
+          "resolution": "2340x1080"
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 213,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Samsung Exynos 2400e",
+        "os": "Android 14 (One UI 6.1.1)"
+      },
+      "unset": ["display.peak_brightness_nits"],
+      "msrpUsd": 649,
+      "priceSource": "https://www.tomsguide.com/phones/samsung-phones/samsung-galaxy-s24-fe"
+    },
+    "samsung-galaxy-s24-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392831463"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4900,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 197,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Snapdragon 8 Gen 3 or Exynos 2400 (region dependent)"
+      }
+    },
+    "samsung-galaxy-s24-ultra": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392831463"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 200
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          },
+          {
+            "type": "periscope",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.8,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 233,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Gen 3 for Galaxy"
+      }
+    },
+    "samsung-galaxy-s25": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390330309"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4000,
+        "display": {
+          "size_in": 6.2,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256, 512],
+        "weight_g": 162,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Elite for Galaxy"
+      }
+    },
+    "samsung-galaxy-s25-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390330309"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4900,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 190,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Elite for Galaxy"
+      }
+    },
+    "samsung-galaxy-s25-ultra": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1390330309"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 200
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          },
+          {
+            "type": "periscope",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.9,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 218,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Qualcomm Snapdragon 8 Elite for Galaxy"
+      }
+    },
+    "samsung-galaxy-s26": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393059662"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4300,
+        "display": {
+          "size_in": 6.3
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 167,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-03-11",
+      "msrpUsd": 899,
+      "priceSource": "https://9to5google.com/2026/02/25/samsung-galaxy-s26-series-announcement/"
+    },
+    "samsung-galaxy-s26-plus": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393059662"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4900,
+        "display": {
+          "size_in": 6.7
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 190,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 20
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-03-11",
+      "msrpUsd": 1099,
+      "priceSource": "https://9to5google.com/2026/02/25/samsung-galaxy-s26-series-announcement/"
+    },
+    "samsung-galaxy-s26-ultra": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1393059662"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 200
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          },
+          {
+            "type": "periscope",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.9
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 214,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 60,
+          "wireless_w": 25
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-03-11"
+    },
+    "samsung-galaxy-z-flip-6": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384924538"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 187,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "samsung-galaxy-z-flip-7": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384924542"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4300,
+        "display": {
+          "size_in": 6.9,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 188,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2025-07-25",
+      "msrpUsd": 1099,
+      "priceSource": "https://www.techradar.com/phones/samsung-galaxy-phones/samsung-galaxy-z-flip-7-price"
+    },
+    "samsung-galaxy-z-flip-7-fe": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384924551"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4000,
+        "display": {
+          "size_in": 6.7,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 187,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        },
+        "chipset": "Samsung Exynos 2400"
+      },
+      "launchDate": "2025-07-25",
+      "msrpUsd": 899,
+      "priceSource": "https://www.androidauthority.com/z-flip-7-fe-launch-3575278/"
+    },
+    "samsung-galaxy-z-fold-6": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384924587"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4400,
+        "display": {
+          "size_in": 7.6,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 239,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      }
+    },
+    "samsung-galaxy-z-fold-7": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384924593"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 200
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          },
+          {
+            "type": "telephoto",
+            "mp": 10
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4400,
+        "display": {
+          "size_in": 8.0,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 215,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 25,
+          "wireless_w": 15
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "msrpUsd": 1999,
+      "priceSource": "https://www.androidauthority.com/samsung-galaxy-z-fold-8-ultra-launch-specs-features-price-availability-3688533/"
+    },
+    "samsung-galaxy-z-fold-8": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1392473151"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 4800,
+        "display": {
+          "size_in": 7.6,
+          "refresh_rate_hz": 120,
+          "resolution": "2448x1848"
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 201,
+        "ram_gb": 12,
+        "charging": {
+          "wired_w": 45,
+          "wireless_w": 20
+        },
+        "connectivity": {
+          "jack_3_5mm": false,
+          "card_slot": false,
+          "nfc": true
+        }
+      },
+      "launchDate": "2026-08-07",
+      "unset": ["dimensions_mm"]
+    },
+    "sony-group-sony-xperia-10-vi": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1384700281"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.1
+        },
+        "storage_options_gb": [128],
+        "weight_g": 164,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 21,
+          "wireless_w": 0
+        },
+        "connectivity": {
+          "jack_3_5mm": true,
+          "card_slot": true,
+          "nfc": true
+        }
+      },
+      "launchDate": "2024-05-15",
+      "brand": "Sony",
+      "model": "Xperia 10 VI"
+    },
+    "sony-group-sony-xperia-5-v": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1383640218"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 48
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.1,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [128, 256],
+        "weight_g": 182,
+        "ram_gb": 8,
+        "charging": {
+          "wired_w": 30,
+          "wireless_w": 11
+        },
+        "connectivity": {
+          "jack_3_5mm": true,
+          "card_slot": true,
+          "nfc": true
+        }
+      },
+      "launchDate": "2023-10-13",
+      "brand": "Sony",
+      "model": "Xperia 5 V"
+    },
+    "xiaomi-13t-pro": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1389490375"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 12
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.67,
+          "refresh_rate_hz": 144
+        },
+        "storage_options_gb": [256, 512, 1024],
+        "weight_g": 200,
+        "charging": {
+          "wired_w": 120
+        },
+        "connectivity": {
+          "nfc": true
+        },
+        "os": "Android 13 (HyperOS)"
+      },
+      "unset": ["connectivity.wifi"]
+    },
+    "xiaomi-14-ultra": {
+      "sources": ["https://en.wikipedia.org/w/index.php?oldid=1382450223"],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 50
+          },
+          {
+            "type": "telephoto",
+            "mp": 50
+          },
+          {
+            "type": "periscope",
+            "mp": 50
+          },
+          {
+            "type": "ultrawide",
+            "mp": 50
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5000,
+        "display": {
+          "size_in": 6.73,
+          "refresh_rate_hz": 120
+        },
+        "weight_g": 224.4,
+        "charging": {
+          "wired_w": 90,
+          "wireless_w": 80
+        },
+        "connectivity": {
+          "card_slot": false
+        }
+      }
+    },
+    "xiaomi-redmi-note-14-pro-plus": {
+      "sources": [
+        "https://www.mi.com/global/product/redmi-note-14-pro-plus-5g/specs/",
+        "https://www.phonearena.com/reviews/xiaomi-redmi-note-14-pro-plus-5g-review_id7007"
+      ],
+      "spec": {
+        "rear_cameras": [
+          {
+            "type": "main",
+            "mp": 200
+          },
+          {
+            "type": "ultrawide",
+            "mp": 8
+          },
+          {
+            "type": "macro",
+            "mp": 2
+          }
+        ],
+        "rear_cameras_complete": true,
+        "battery_mah": 5110,
+        "display": {
+          "size_in": 6.67,
+          "refresh_rate_hz": 120
+        },
+        "storage_options_gb": [256, 512],
+        "weight_g": 210,
+        "charging": {
+          "wired_w": 120
+        },
+        "connectivity": {
+          "nfc": true,
+          "jack_3_5mm": false
+        }
+      }
+    }
+  }
+}

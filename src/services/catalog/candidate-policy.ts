@@ -85,6 +85,7 @@ export function isLikelyCatalogPhoneTitle(title: string): boolean {
     !RAW_QID_TITLE_RE.test(trimmed) &&
     trimmed.length > 0 &&
     !SHOP_OR_COMMERCE_TITLE_RE.test(trimmed) &&
+    !MARKETING_HEADLINE_RE.test(trimmed) &&
     !NON_PHONE_TITLE_RE.test(trimmed) &&
     !MULTI_PHONE_TITLE_RE.test(trimmed) &&
     !FAMILY_TITLE_RE.test(trimmed) &&
@@ -127,6 +128,9 @@ const FAMILY_TITLE_RE =
   /\bseries\b|^(?:apple\s+)?iphone$|^(?:samsung\s+)?galaxy(?:\s+[aszmf])?$|^(?:google\s+)?pixel$|^(?:sony\s+)?xperia$|\b(?:smartphones|phones)\s*$|智能手机|手机/i;
 
 const SHOP_OR_COMMERCE_TITLE_RE = /\b(?:shop|store|pre-?order|commerce|buy\s+now|cart|checkout)\b/i;
+
+/** A page headline ("Switch to Fair: ..."), which no phone is named. */
+const MARKETING_HEADLINE_RE = /:\s|\b(?:switch to|meet the|discover the|introducing)\b/i;
 
 export function isCatalogRetryDue(retryAfter: Date | null | undefined, now = new Date()): boolean {
   return !retryAfter || retryAfter <= now;

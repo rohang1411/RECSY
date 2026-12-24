@@ -3,6 +3,21 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Catalog spec errors fixed at their source
+
+Many phones carried a sibling model's screen, battery or camera, estimated RAM and battery, or "no" for features no
+source had denied. Causes and fixes:
+
+- A series article's infobox was read whole. It is now narrowed to one model, and the number readers understand
+  thousands separators, shared units, `{{val}}`, millimetre screen sizes and foldable inner screens.
+- The flagship registry overwrote stored specs, prices and dates on every run. It now only inserts.
+- Launch-day RAM and battery estimates were removed, along with two one-off scripts that wrote unsourced dates and
+  prices. The seed no longer updates existing phones.
+- Camera roles came from list position. They now come from the words next to each camera.
+- A shop page headline became a phone, and a holding company name became a brand. Both are stopped at promotion.
+- Telephoto, headphone jack, card slot, 5G and wireless charging checks no longer read absence from missing data.
+- Checked values with their sources are in `verified-specs.json`; `catalog:apply-verified` applies them.
+
 ### 2026-12-23 — Plan 35: evals, retrieval and ranking quality, operations and new features (PRs #99 to #150)
 
 No quality, latency or cost figure was measured for this work unless an `eval-runs/` record says so. The harnesses

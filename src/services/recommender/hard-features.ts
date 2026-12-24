@@ -4,7 +4,9 @@
  * Contents: `classifyHardFeature`, `featureStatus` (yes, no or unknown), `evaluatePhoneHardwareFeature`
  * (true only for yes), `passesVerifiedHardFeatures`, `assessHardFeatures`, `parseDealBreaker`.
  *
- * Notes: a missing spec value means "we do not know", not "the phone lacks it". A must-have whose status is
+ * Notes: a missing spec value means "we do not know", not "the phone lacks it". An explicit spec value wins over
+ * highlight text, and a camera list only proves there is no telephoto when `rear_cameras_complete` is set.
+ * A must-have whose status is
  * unknown does not exclude the phone: it ranks below confirmed matches and is listed as unconfirmed so the page
  * can say "couldn't confirm wireless charging". Only a status of `no` excludes. Deal-breakers that name a known
  * feature go through the same matrix ("no headphone jack" excludes a phone that lacks one, a plain feature name
@@ -112,8 +114,20 @@ export function unsupportedHardFeatures(
 export type FeatureStatus = 'yes' | 'no' | 'unknown';
 
 const bool = (v: unknown): FeatureStatus => (v === true ? 'yes' : v === false ? 'no' : 'unknown');
+const NEGATION = /\b(?:no|not|without|lacks?|lacking|missing)\b[^,;.]*$/i;
+
+/** True when a highlight mentions the feature and does not deny it ("no headphone jack" is not a jack). */
 const hits = (highlights: readonly string[] | undefined, re: RegExp) =>
-  Boolean(highlights?.some((h) => re.test(h)));
+  Boolean(
+    highlights?.some((h) => {
+      const match = re.exec(h);
+      return match !== null && !NEGATION.test(h.slice(0, match.index));
+    }),
+  );
+
+/** Chipsets that only shipped with a 5G modem. A launch year says nothing: 4G phones are still released. */
+const FIVE_G_CHIPSET =
+  /tensor|snapdragon\s*(?:[4678]s?\+?\s*(?:gen|elite)|480|690|695|750|765|768|778|780|782|865|870|888)|\ba(?:1[4-9]|2\d)\b|dimensity|exynos\s*(?:1[3-9]|2\d)\d{2}/i;
 
 /**
  * Whether a phone has a feature, from its catalog spec. `unknown` when the spec does not say, so callers can tell
@@ -133,31 +147,26 @@ export function featureStatus(
     case 'nfc':
       return bool(conn.nfc);
     case 'wireless_charging': {
-      if (hits(spec.highlights, /\bwireless charging\b/i)) return 'yes';
       const w = spec.charging?.wireless_w;
-      return w == null ? 'unknown' : w > 0 ? 'yes' : 'no';
+      if (w != null) return w > 0 ? 'yes' : 'no';
+      return hits(spec.highlights, /\bwireless charging\b/i) ? 'yes' : 'unknown';
     }
     case 'headphone_jack':
-      if (conn.jack_3_5mm === true || hits(spec.highlights, /\b(?:headphone jack|3\.5\s*mm)\b/i))
-        return 'yes';
-      return bool(conn.jack_3_5mm);
+      if (typeof conn.jack_3_5mm === 'boolean') return bool(conn.jack_3_5mm);
+      return hits(spec.highlights, /\b(?:headphone jack|3\.5\s*mm)\b/i) ? 'yes' : 'unknown';
     case 'microsd_slot':
-      if (conn.card_slot === true || hits(spec.highlights, /\b(?:microsd|card slot|expandable)\b/i))
-        return 'yes';
-      return bool(conn.card_slot);
+      if (typeof conn.card_slot === 'boolean') return bool(conn.card_slot);
+      return hits(spec.highlights, /\b(?:microsd|card slot|expandable)\b/i) ? 'yes' : 'unknown';
     case 'network_5g': {
+      if (conn.network_5g === false) return 'no';
       const positive =
         conn.network_5g === true ||
         /\b5g\b/i.test(entry.model) ||
         /\b5g\b/i.test(spec.chipset ?? '') ||
         /\b5g\b/i.test(entry.tagline ?? '') ||
         hits(spec.highlights, /\b5g\b/i) ||
-        /(?:tensor|snapdragon\s*[678]|a1[4-9]|a2\d|dimensity|exynos\s*(?:1[3-9]|2\d))/i.test(
-          spec.chipset ?? '',
-        ) ||
-        (entry.launchDate != null && entry.launchDate.getFullYear() >= 2022);
-      if (positive) return 'yes';
-      return conn.network_5g === false ? 'no' : 'unknown';
+        FIVE_G_CHIPSET.test(spec.chipset ?? '');
+      return positive ? 'yes' : 'unknown';
     }
     case 'water_resistance': {
       if (spec.ip_rating) return /\b(?:ip6[789]|ipx[78])\b/i.test(spec.ip_rating) ? 'yes' : 'no';
@@ -182,14 +191,14 @@ export function featureStatus(
     }
     case 'telephoto_camera': {
       if (!spec.rear_cameras || spec.rear_cameras.length === 0) return 'unknown';
-      return spec.rear_cameras.some(
+      const zoomLens = spec.rear_cameras.some(
         (c) =>
           c.type === 'telephoto' ||
           c.type === 'periscope' ||
           (c.zoom && /\b(?:[2-9]|\d{2,})x\b/i.test(c.zoom)),
-      )
-        ? 'yes'
-        : 'no';
+      );
+      if (zoomLens) return 'yes';
+      return spec.rear_cameras_complete ? 'no' : 'unknown';
     }
     case 'high_refresh_rate': {
       const hz = spec.display?.refresh_rate_hz;
