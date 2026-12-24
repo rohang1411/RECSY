@@ -6,10 +6,10 @@
  *
  *   1. Per-host rate limiting (via `rate-limit.ts`), shared across GitHub
  *      Actions shards through `rate_limit_state`.
- *   2. User-Agent rotation from a small self-identifying pool so we don't
- *      look like one noisy fingerprint hitting a host.
- *   3. robots.txt respect, cached per host for 24h in `domain_profiles`.
- *      Denied URLs throw `NotFoundError` so the orchestrator skips them.
+ *   2. One User-Agent that names the bot. It never poses as a browser.
+ *   3. robots.txt respect (RFC 9309: the most specific rule wins, `*` and `$` work), cached per host for 24h.
+ *      Denied URLs throw `NotFoundError` so the orchestrator skips them. A robots.txt that cannot be read
+ *      (server error, network) stops the fetch for now rather than counting as permission.
  *   4. Honoring `Retry-After` headers on 429/503 instead of naive retries.
  *   5. Timeout + retry with exponential backoff via `p-retry`.
  *
@@ -31,21 +31,13 @@ import {
 } from './rate-limit';
 import type { Db } from './writer';
 
-// Self-identifying User-Agents. Each variant points at the repo so a site
-// operator can find us quickly if something goes wrong.
-const USER_AGENTS: readonly string[] = [
-  // Primary — canonical identification, the one used most often.
-  'RECSYBot/0.1 (+https://github.com/rohan/recsy; contact: github issues) - review aggregation for non-commercial tooling',
-  // Slightly different shape — still self-identifying. Rotation exists to
-  // look less fingerprint-y, not to mask our identity.
-  'RECSYBot/0.1 research build (+https://github.com/rohan/recsy)',
-  'RECSYBot/0.1 portfolio-learning (+https://github.com/rohan/recsy; non-commercial)',
-];
+/** Sent with every request. No contact address until the owner chooses one to publish. */
+export const BOT_USER_AGENT = 'RECSYBot/1.0';
 
 /** The contract adapters depend on. */
 export interface PoliteHttp {
   /**
-   * Polite GET with rate limiting, UA rotation, robots.txt respect, and
+   * Polite GET with rate limiting, robots.txt respect, and
    * retries. Throws:
    *   - `NotFoundError` for 404 or robots-disallowed URLs (skip, don't retry).
    *   - `IntegrationError` for any other non-2xx after retries (retry next run).
@@ -83,12 +75,8 @@ export interface PoliteHttpOptions {
   readonly db?: Db;
   /** Per-host rate limit config (ms). If omitted, we use built-in defaults. */
   readonly rateLimitOptions?: RateLimiterOptions;
-  /** For testing: a pool of UAs. Defaults to the built-in rotation. */
-  readonly userAgents?: readonly string[];
   /** For testing: override `fetch`. */
   readonly fetchImpl?: typeof fetch;
-  /** For testing: deterministic random. */
-  readonly random?: () => number;
 }
 
 /** Default built-in politeness (matches the plan and `domain_profiles` seed). */
@@ -106,84 +94,71 @@ export const DEFAULT_RATE_LIMIT_OPTIONS: RateLimiterOptions = {
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 
+export interface RobotsRule {
+  readonly allow: boolean;
+  readonly path: string;
+}
+
 interface RobotsRecord {
-  /** Parsed from `Disallow:` lines — lowercased path prefixes. */
-  readonly disallow: readonly string[];
-  readonly fetchedAt: number;
-  /** Entire body for diagnostic purposes; not consulted on the hot path. */
-  readonly raw: string;
+  /** Null when robots.txt could not be read. */
+  readonly rules: readonly RobotsRule[] | null;
+  readonly expiresAt: number;
 }
 
 export function makePoliteHttp(opts: PoliteHttpOptions = {}): PoliteHttp {
   const log = logger.child({ component: 'ingest.http' });
-  const userAgents = opts.userAgents ?? USER_AGENTS;
-  const rand = opts.random ?? Math.random;
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   const rateLimitOptions = opts.rateLimitOptions ?? DEFAULT_RATE_LIMIT_OPTIONS;
   const limiter: RateLimiter = opts.db
     ? makeDbLimiter(opts.db, rateLimitOptions)
     : makeInMemoryLimiter(rateLimitOptions);
 
-  // In-process robots.txt cache. 24h TTL matches what we'd persist in
-  // `domain_profiles.robots_fetched_at` (the DB-backed seed happens via the
-  // domain-profiles seed and an optional refresh job; in-memory backs that
-  // up so a single cron run doesn't re-fetch robots 10 times).
+  // In-process, so a single cron run does not fetch robots.txt once per page.
   const robotsCache = new Map<string, RobotsRecord>();
   const ROBOTS_TTL_MS = 24 * 60 * 60 * 1000;
-
-  function pickUa(): string {
-    const idx = Math.floor(rand() * userAgents.length) % userAgents.length;
-    return userAgents[idx]!;
-  }
+  const ROBOTS_RETRY_MS = 5 * 60 * 1000;
 
   async function fetchRobots(host: string): Promise<RobotsRecord> {
     const cached = robotsCache.get(host);
-    if (cached && Date.now() - cached.fetchedAt < ROBOTS_TTL_MS) return cached;
+    if (cached && Date.now() < cached.expiresAt) return cached;
 
-    const url = `https://${host}/robots.txt`;
+    let rules: RobotsRule[] | null = null;
     try {
       await limiter.acquire(host);
-      const res = await fetchImpl(url, {
+      const res = await fetchImpl(`https://${host}/robots.txt`, {
         method: 'GET',
-        headers: {
-          'User-Agent': pickUa(),
-          Accept: 'text/plain, */*;q=0.8',
-        },
+        headers: { 'User-Agent': BOT_USER_AGENT, Accept: 'text/plain, */*;q=0.8' },
         redirect: 'follow',
         signal: AbortSignal.timeout(10_000),
       });
-      if (!res.ok) {
-        // No robots.txt == permissive per RFC 9309. Cache an empty record.
-        const record: RobotsRecord = { disallow: [], fetchedAt: Date.now(), raw: '' };
-        robotsCache.set(host, record);
-        return record;
-      }
-      const raw = await res.text();
-      const record: RobotsRecord = {
-        disallow: parseRobotsDisallow(raw),
-        fetchedAt: Date.now(),
-        raw,
-      };
-      robotsCache.set(host, record);
-      return record;
+      if (res.ok) rules = parseRobots(await res.text());
+      // No robots.txt means anything may be fetched (RFC 9309). A server error or "slow down" does not.
+      else if (res.status < 500 && res.status !== 429) rules = [];
     } catch (err) {
       log.warn(
         { host, err: err instanceof Error ? err.message : String(err) },
-        'robots.txt fetch failed; treating as permissive',
+        'robots.txt fetch failed',
       );
-      const record: RobotsRecord = { disallow: [], fetchedAt: Date.now(), raw: '' };
-      robotsCache.set(host, record);
-      return record;
     }
+    const record: RobotsRecord = {
+      rules,
+      expiresAt: Date.now() + (rules ? ROBOTS_TTL_MS : ROBOTS_RETRY_MS),
+    };
+    robotsCache.set(host, record);
+    return record;
+  }
+
+  /** Null when robots.txt could not be read, so the answer is not yet known. */
+  async function robotsVerdict(url: string): Promise<boolean | null> {
+    const parsed = safeUrl(url);
+    if (!parsed) return false;
+    const { rules } = await fetchRobots(normalizeHost(parsed.host));
+    if (!rules) return null;
+    return robotsAllows(rules, parsed.pathname + (parsed.search ?? ''));
   }
 
   async function isAllowed(url: string): Promise<boolean> {
-    const parsed = safeUrl(url);
-    if (!parsed) return false;
-    const host = normalizeHost(parsed.host);
-    const robots = await fetchRobots(host);
-    const path = parsed.pathname + (parsed.search ?? '');
-    return !robots.disallow.some((prefix) => prefix !== '' && path.startsWith(prefix));
+    return (await robotsVerdict(url)) === true;
   }
 
   return {
@@ -195,7 +170,10 @@ export function makePoliteHttp(opts: PoliteHttpOptions = {}): PoliteHttp {
       const host = normalizeHost(parsed.host);
 
       if (!options.bypassRobots && !env.IGNORE_ROBOTS) {
-        const allowed = await isAllowed(url);
+        const allowed = await robotsVerdict(url);
+        if (allowed === null) {
+          throw new IntegrationError('robots.txt unavailable', { url, host });
+        }
         if (!allowed) {
           throw new NotFoundError('robots.txt disallowed', { url, host });
         }
@@ -213,7 +191,7 @@ export function makePoliteHttp(opts: PoliteHttpOptions = {}): PoliteHttp {
             const res = await fetchImpl(url, {
               method: 'GET',
               headers: {
-                'User-Agent': pickUa(),
+                'User-Agent': BOT_USER_AGENT,
                 Accept: options.accept ?? DEFAULT_ACCEPT,
                 'Accept-Language': 'en;q=0.9',
                 ...(options.headers ?? {}),
@@ -239,7 +217,13 @@ export function makePoliteHttp(opts: PoliteHttpOptions = {}): PoliteHttp {
               });
             }
             if (!res.ok) {
-              throw new IntegrationError(`HTTP ${res.status} ${url}`, { url, status: res.status });
+              const failure = new IntegrationError(`HTTP ${res.status} ${url}`, {
+                url,
+                status: res.status,
+              });
+              // Refused is refused: asking again within seconds only adds load. 408 is a timeout.
+              if (res.status < 500 && res.status !== 408) throw new AbortError(failure);
+              throw failure;
             }
             const body = await res.text();
             return { url, status: res.status, body, headers: res.headers } satisfies HttpResponse;
@@ -266,39 +250,52 @@ export function makePoliteHttp(opts: PoliteHttpOptions = {}): PoliteHttp {
 }
 
 /**
- * Minimal robots.txt parser:
- *   - Only cares about our groups (User-agent: * and User-agent: RECSYBot*).
- *   - Collects `Disallow:` paths (empty `Disallow:` is permissive, per spec).
- *   - Ignores `Allow:` lines; we follow the conservative interpretation that
- *     a Disallow in our group => path is denied. Sites that wanted fine-grained
- *     control would use a specific user agent anyway.
+ * The rules of a robots.txt that apply to us: those of the groups naming RECSYBot, or of the `*` groups when none
+ * does. Consecutive `User-agent` lines share one group.
  */
-export function parseRobotsDisallow(text: string): string[] {
-  const lines = text.split(/\r?\n/);
-  const results = new Set<string>();
-  let inOurGroup = false;
-  // The current group starts at a "User-agent:" line and ends at the next.
-  for (const rawLine of lines) {
+export function parseRobots(text: string): RobotsRule[] {
+  const groups: { agents: string[]; rules: RobotsRule[] }[] = [];
+  let takingAgents = false;
+  for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, '').trim();
-    if (!line) {
-      inOurGroup = false;
-      continue;
-    }
-    const [rawKey, ...rest] = line.split(':');
-    if (!rawKey || rest.length === 0) continue;
-    const key = rawKey.trim().toLowerCase();
-    const value = rest.join(':').trim();
+    const colon = line.indexOf(':');
+    if (colon === -1) continue;
+    const key = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
 
     if (key === 'user-agent') {
-      const v = value.toLowerCase();
-      inOurGroup = v === '*' || v.startsWith('recsybot');
-      continue;
-    }
-    if (inOurGroup && key === 'disallow') {
-      if (value.length > 0) results.add(value);
+      if (!takingAgents) groups.push({ agents: [], rules: [] });
+      takingAgents = true;
+      groups.at(-1)!.agents.push(value.toLowerCase());
+    } else if (key === 'allow' || key === 'disallow') {
+      takingAgents = false;
+      // An empty value restricts nothing.
+      if (value) groups.at(-1)?.rules.push({ allow: key === 'allow', path: value });
     }
   }
-  return Array.from(results);
+  const named = groups.filter((g) => g.agents.some((agent) => agent.startsWith('recsybot')));
+  const ours = named.length > 0 ? named : groups.filter((g) => g.agents.includes('*'));
+  return ours.flatMap((g) => g.rules);
+}
+
+/** The longest matching rule decides; `Allow` wins a tie; no match means allowed. */
+export function robotsAllows(rules: readonly RobotsRule[], path: string): boolean {
+  let best: RobotsRule | null = null;
+  for (const rule of rules) {
+    if (!robotsPattern(rule.path).test(path)) continue;
+    const longer = !best || rule.path.length > best.path.length;
+    if (longer || (rule.path.length === best!.path.length && rule.allow)) best = rule;
+  }
+  return best?.allow ?? true;
+}
+
+function robotsPattern(rule: string): RegExp {
+  const anchored = rule.endsWith('$');
+  const body = (anchored ? rule.slice(0, -1) : rule)
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${body}${anchored ? '$' : ''}`);
 }
 
 function parseRetryAfter(header: string | null): number {

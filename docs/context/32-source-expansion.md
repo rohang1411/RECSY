@@ -48,17 +48,17 @@ Consumer smartphone recommendations ($700 to $1,800 investments) require living,
   - `successor`: Triggers once when a newer model is cataloged.
 - **Zero Search Waste**: Search queries execute exactly once upon threshold crossing, then record into `phones.milestones_scouted` and permanently close the gate. Ongoing discovery is handled by the 6-hourly RSS scout.
 
-### 32.4 Entity-Constrained Chunk Association & Zero-I/O Fast Linking
+### 32.4 Comparison sources and their other phones
 
-- **Zero-I/O Fast Secondary Linking**: In `src/services/ingest/orchestrator.ts`, when a candidate URL matches an existing source in `sources`, the system checks `source_phone_links`. If unlinked:
-  - Links the secondary phone in `source_phone_links` (`role='secondary'`).
-  - Selectively indexes matching comparison chunks.
-  - Invalidates the secondary phone's scorecard (`next_scorecard_at = now()`).
-  - Executes in ~5ms local SQL transaction with **0 network calls and 0 LLM calls**.
-- **Entity-Constrained Chunk Association**: In `src/services/ingest/writer.ts`, secondary comparison chunks are strictly filtered using `matchAliases(pc.text, secondaryAliases)`.
-  - Only chunks that explicitly mention the secondary phone are copied.
-  - Chunks are framed with `[COMPARISON EXCERPT: Comparing <primary> vs Secondary Reference]` and metadata `{ role: 'secondary', comparisonPrimarySubject: primarySlug }`.
-  - Reuses precomputed 768-D vectors (zero token spend).
+- **Linking a stored URL** (`IngestionWriter.linkSource`): when discovery for one phone returns a URL stored under
+  another, the page is not fetched. The phone is linked (`role='secondary'`) only if at least one excerpt names it,
+  its scorecard is marked due, and no model is called.
+- **Which excerpts count** (`comparison-chunks.ts`): the same rule on first write, on rewrite and on linking. An
+  excerpt counts when the alias matcher, given every phone's aliases, finds this phone in it.
+- Copies are framed with `[COMPARISON EXCERPT: Comparing <primary> vs Secondary Reference]`, carry
+  `{ role: 'secondary', comparisonPrimarySubject }` metadata and reuse the stored vectors.
+- A rewrite of the source keeps existing links and regenerates their excerpts. A link is dropped when the text no
+  longer names the phone.
 
 ### 32.5 Temporal-Stratified Scorecard Calibration & Methodology Prompt
 

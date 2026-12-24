@@ -3,12 +3,31 @@ import { NotFoundError } from '@/lib/errors';
 import type { IngestErrorCode } from './types';
 
 /**
+ * One line naming an error and what caused it. A database error repeats the statement and every parameter in its
+ * message and puts the reason in `cause`, so the statement is dropped: kept, it pushes the reason past the column's
+ * length limit, and the run records a failure with no reason.
+ */
+export function describeIngestError(err: unknown): string {
+  const layers: string[] = [];
+  const seen = new Set<unknown>();
+  let current: unknown = err;
+  while (current != null && !seen.has(current) && layers.length < 5) {
+    seen.add(current);
+    const message = current instanceof Error ? current.message : String(current);
+    layers.push(message.startsWith('Failed query:') ? 'Failed query' : message.slice(0, 500));
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return layers.join(' <- ');
+}
+
+/**
  * Classify an ingestion error into a machine-readable code for retry routing.
  */
 export function classifyIngestError(err: unknown): IngestErrorCode {
   if (err instanceof NotFoundError) return 'not_found';
 
-  const msg = err instanceof Error ? err.message : String(err);
+  // The whole chain: a wrapper such as "youtube getInfo failed" says nothing about why.
+  const msg = describeIngestError(err);
 
   if (
     /RESOURCE_EXHAUSTED|exceeded your current quota|quota exceeded|daily request budget reached/i.test(

@@ -28,7 +28,7 @@ on:
         required: true
         type: string
       adapter:
-        description: 'Adapter: youtube | reddit | article | gsmarena | all'
+        description: 'Adapter: youtube | reddit | article | all'
         required: false
         default: 'all'
         type: choice
@@ -37,7 +37,6 @@ on:
           - youtube
           - reddit
           - article
-          - gsmarena
       limit:
         description: 'Max candidates per adapter'
         required: false

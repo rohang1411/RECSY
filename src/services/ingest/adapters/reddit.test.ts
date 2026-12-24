@@ -18,6 +18,7 @@ function makeFetchStub(
 ): (...args: FetchArgs) => Promise<Response> {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : (input as URL).toString();
+    if (url.endsWith('/access_token')) return tokenResponse();
     const hit = Object.entries(handlers).find(([key]) => url.includes(key));
     if (!hit) {
       return new Response('not found', { status: 404 });
@@ -28,6 +29,10 @@ function makeFetchStub(
     });
   });
 }
+
+const oauth = { clientId: 'cid', clientSecret: 'secret' };
+const tokenResponse = () =>
+  new Response(JSON.stringify({ access_token: 'token-123', token_type: 'bearer' }));
 
 function listing(
   posts: Array<{
@@ -65,11 +70,12 @@ describe('RedditAdapter.discover — /search path', () => {
       { name: 'GalaxyS25', scope: 'device', minScore: 10 },
     ];
     const fetchImpl = makeFetchStub({
-      '/r/GalaxyS25/search.json': listing([{ id: 'a', title: 'S25 Ultra impressions', score: 50 }]),
-      '/r/GalaxyS25/new.json': listing([]),
+      '/r/GalaxyS25/search': listing([{ id: 'a', title: 'S25 Ultra impressions', score: 50 }]),
+      '/r/GalaxyS25/new': listing([]),
     });
     const adapter = new RedditAdapter({
       subredditProfiles,
+      oauth,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     const got = await adapter.discover(phone, { limit: 5 });
@@ -82,14 +88,15 @@ describe('RedditAdapter.discover — /search path', () => {
       { name: 'GalaxyS25', scope: 'device', minScore: 50 },
     ];
     const fetchImpl = makeFetchStub({
-      '/r/GalaxyS25/search.json': listing([
+      '/r/GalaxyS25/search': listing([
         { id: 'lo', title: 'low score post', score: 5 },
         { id: 'hi', title: 'high score post', score: 100 },
       ]),
-      '/r/GalaxyS25/new.json': listing([]),
+      '/r/GalaxyS25/new': listing([]),
     });
     const adapter = new RedditAdapter({
       subredditProfiles,
+      oauth,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     const got = await adapter.discover(phone, { limit: 5 });
@@ -107,11 +114,12 @@ describe('RedditAdapter.discover — /new path', () => {
     const calls: string[] = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : (input as URL).toString();
+      if (url.endsWith('/access_token')) return tokenResponse();
       calls.push(url);
-      if (url.includes('/search.json')) {
+      if (url.includes('/search?')) {
         return new Response(JSON.stringify(listing([])), { status: 200 });
       }
-      if (url.includes('/new.json')) {
+      if (url.includes('/new?')) {
         return new Response(
           JSON.stringify(listing([{ id: 'newfresh', title: 'Brand new Pixel post', score: 20 }])),
           { status: 200 },
@@ -121,10 +129,11 @@ describe('RedditAdapter.discover — /new path', () => {
     });
     const adapter = new RedditAdapter({
       subredditProfiles,
+      oauth,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     const got = await adapter.discover(phone, { limit: 5 });
-    expect(calls.some((u) => u.includes('/new.json'))).toBe(true);
+    expect(calls.some((u) => u.includes('/new?'))).toBe(true);
     expect(got.some((c) => (c.raw as { discoveredVia: string }).discoveredVia === 'new')).toBe(
       true,
     );
@@ -136,10 +145,11 @@ describe('RedditAdapter.discover — /new path', () => {
     ];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : (input as URL).toString();
-      if (url.includes('/search.json')) {
+      if (url.endsWith('/access_token')) return tokenResponse();
+      if (url.includes('/search?')) {
         return new Response(JSON.stringify(listing([])), { status: 200 });
       }
-      if (url.includes('/new.json')) {
+      if (url.includes('/new?')) {
         return new Response(
           JSON.stringify(
             listing([
@@ -155,6 +165,7 @@ describe('RedditAdapter.discover — /new path', () => {
     const adapter = new RedditAdapter({
       subredditProfiles,
       pollNew: true,
+      oauth,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     const got = await adapter.discover(phone, { limit: 5 });
@@ -170,8 +181,9 @@ describe('RedditAdapter.discover — /new path', () => {
     const calls: string[] = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : (input as URL).toString();
+      if (url.endsWith('/access_token')) return tokenResponse();
       calls.push(url);
-      if (url.includes('/search.json')) {
+      if (url.includes('/search?')) {
         return new Response(JSON.stringify(listing([])), { status: 200 });
       }
       return new Response('', { status: 404 });
@@ -179,10 +191,11 @@ describe('RedditAdapter.discover — /new path', () => {
     const adapter = new RedditAdapter({
       subredditProfiles,
       pollNew: false,
+      oauth,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     await adapter.discover(phone, { limit: 5 });
-    expect(calls.some((u) => u.includes('/new.json'))).toBe(false);
+    expect(calls.some((u) => u.includes('/new?'))).toBe(false);
   });
 });
 
@@ -231,5 +244,20 @@ describe('RedditAdapter OAuth', () => {
     expect(calls.some((u) => u.startsWith('https://oauth.reddit.com/r/GalaxyS25/search'))).toBe(
       true,
     );
+  });
+
+  it('asks Reddit nothing without credentials', async () => {
+    const fetchImpl = vi.fn();
+    const adapter = new RedditAdapter({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    await expect(adapter.discover(phone, { limit: 5 })).resolves.toEqual([]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('stops for the rest of the run once the credentials are refused', async () => {
+    const fetchImpl = vi.fn(async () => new Response('no', { status: 401 }));
+    const adapter = new RedditAdapter({ oauth, fetchImpl: fetchImpl as unknown as typeof fetch });
+    await adapter.discover(phone, { limit: 5 });
+    await adapter.discover(phone, { limit: 5 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

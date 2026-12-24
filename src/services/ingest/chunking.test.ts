@@ -68,6 +68,28 @@ describe('chunkText', () => {
     }
   });
 
+  it('cuts a run of text with no sentence breaks between words', () => {
+    const table = 'battery 5000 mAh display 120 Hz '.repeat(200);
+    const chunks = chunkText(table, { targetTokens: 100, overlapTokens: 20 });
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) expect(c.tokens).toBeLessThanOrEqual(130);
+    expect(chunks.map((c) => c.text).join(' ')).toBe(table.trim());
+  });
+
+  it('does not repeat overlap when it joins a tiny last chunk', () => {
+    const sentences = Array.from({ length: 30 }, (_, i) => `Sentence number ${i} is here.`);
+    const chunks = chunkText(sentences.join(' '), {
+      targetTokens: 70,
+      overlapTokens: 14,
+      minTokens: 40,
+    });
+    const last = chunks.at(-1)!.text;
+    for (const sentence of sentences) {
+      expect(last.split(sentence).length - 1).toBeLessThanOrEqual(1);
+    }
+    expect(last).toContain('number 29 is here');
+  });
+
   it('respects target token budget with bounded slack', () => {
     const sentence = 'Lorem ipsum dolor sit amet consectetur adipiscing elit sed do. ';
     const long = sentence.repeat(100);

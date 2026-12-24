@@ -66,3 +66,43 @@ describe('matchAliases', () => {
     expect(matchAliases('', ALIASES)).toEqual([]);
   });
 });
+
+describe('matchAliases does not take one phone for another', () => {
+  const rows = (slug: string, alias: string): AliasRow => ({
+    phoneId: slug,
+    slug,
+    alias,
+    priority: 1,
+  });
+  const aliases = [
+    rows('oneplus-11', '11'),
+    rows('oneplus-11', 'OnePlus 11'),
+    rows('apple-iphone-16', 'iPhone 16'),
+    rows('apple-iphone-15-pro', '15 Pro'),
+    rows('google-pixel-9-pro', '9 Pro'),
+    rows('samsung-galaxy-z-flip-6', 'Flip 6'),
+  ];
+  const found = (text: string) => matchAliases(text, aliases).map((m) => m.slug);
+
+  it('never matches a bare number', () => {
+    expect(found('OxygenOS on Android 11 brought 11 new features')).toEqual([]);
+    expect(found('The OnePlus 11 is still fine')).toEqual(['oneplus-11']);
+  });
+
+  it('does not read a variant as the base model', () => {
+    expect(found('The iPhone 16 Plus and iPhone 16 Pro Max')).toEqual([]);
+    expect(found('The iPhone 16 and iPhone 16 Plus')).toEqual(['apple-iphone-16']);
+  });
+
+  it('wants the brand before it trusts a generic alias', () => {
+    expect(found('My Xiaomi 15 Pro review')).toEqual([]);
+    expect(found('The Honor Magic has a 9 Pro rival')).toEqual([]);
+    expect(found('The JBL Flip 6 speaker')).toEqual([]);
+    expect(found("Apple's cameras improved: the 15 Pro zooms further")).toEqual([
+      'apple-iphone-15-pro',
+    ]);
+    expect(found('Pixel owners will like how the 9 Pro handles video')).toEqual([
+      'google-pixel-9-pro',
+    ]);
+  });
+});

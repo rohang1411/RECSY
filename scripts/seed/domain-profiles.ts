@@ -39,7 +39,7 @@ export const DOMAIN_SEEDS: readonly DomainSeed[] = [
     trustWeight: '0.70',
     rateLimitMs: 2_000,
     robotsRespected: true,
-    notes: 'Public JSON endpoints; keep UA self-identifying to avoid 429s.',
+    notes: 'API with app credentials only; robots.txt disallows the public pages.',
   },
   {
     host: 'youtube.com',

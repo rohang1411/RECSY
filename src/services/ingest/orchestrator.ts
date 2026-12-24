@@ -6,8 +6,9 @@
  * captured into per-adapter summaries and logged structurally.
  *
  * Flow (per phone × adapter):
- *   1. discover  → candidates
- *   2. fetch     → raw sources (network; retried internally by adapters)
+ *   1. discover  → candidates, less those settled by an earlier run (`settled.ts`)
+ *   2. fetch     → raw sources (network; retried internally by adapters). A URL already stored is not
+ *      fetched: the phone gets the excerpts that name it, or nothing.
  *   3. chunk     → raw chunks (pure)
  *   4. embed     → vectors (batched, retried)
  *   5. write     → DB (idempotent, transactional)
@@ -19,7 +20,7 @@
  *   - Different adapters for the same phone run serially too. Parallelising
  *     them would ~double peak network pressure for small gains.
  */
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import { NotFoundError } from '@/lib/errors';
 import {
@@ -41,17 +42,19 @@ import {
   CHUNK_EMBEDDING_VERSION,
   type ContextualChunkHeader,
 } from './chunking';
-import { classifyIngestError, computeRetryAfter } from './error-classify';
+import { classifyIngestError, computeRetryAfter, describeIngestError } from './error-classify';
 import { ChunkEmbedder, type EmbedderOptions } from './embedder';
 import type {
   AdapterRunSummary,
   DiscoverOpts,
+  IngestStage,
   PhoneRef,
   SourceAdapter,
   SourceCandidate,
   SourceType,
 } from './types';
 import { chunkContentHashes } from './hashing';
+import { loadSettledUrls } from './settled';
 import { annotateChunks } from './source-signals';
 import { IngestionWriter, type Db } from './writer';
 
@@ -93,8 +96,11 @@ export interface OrchestratorOptions {
    * omitted, a default agent is constructed around `opts.llm`.
    */
   readonly disambiguator?: DisambiguatorAgent | null;
-  /** Loads rows from `phone_aliases` for heuristic matching. Required for disambiguation. */
-  readonly aliasLoader?: AliasLoader;
+  /**
+   * Loads rows from `phone_aliases`. Required: without them a rewrite cannot tell which excerpts belong to the
+   * other phones a source is linked to, and would retire them.
+   */
+  readonly aliasLoader: AliasLoader;
   /** Resolves a slug to a phone row; required when the disambiguator can reassign primary. */
   readonly phoneLookup?: PhoneLookupBySlug;
 }
@@ -110,6 +116,8 @@ export interface IngestPhoneOptions {
   readonly tier?: 'hot' | 'warm' | 'cold' | null;
   /** How candidates were discovered (e.g. 'rss','search','bootstrap'). */
   readonly discoveryStrategy?: string | null;
+  /** Try candidates that recently failed or were turned down. For a URL a person asked for. */
+  readonly retrySettled?: boolean;
 }
 
 export interface PhoneIngestSummary {
@@ -202,21 +210,51 @@ export class IngestOrchestrator {
   }
 
   private async loadAliases(): Promise<readonly AliasRow[]> {
-    if (this.aliasCache) return this.aliasCache;
-    if (!this.opts.aliasLoader) {
-      this.aliasCache = [];
-      return this.aliasCache;
-    }
-    try {
-      this.aliasCache = await this.opts.aliasLoader();
-    } catch (err) {
-      this.log.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'alias loader failed; proceeding without disambiguation',
-      );
-      this.aliasCache = [];
-    }
+    // A failed load fails the candidate: carrying on with no aliases would drop other phones' evidence.
+    this.aliasCache ??= await this.opts.aliasLoader();
     return this.aliasCache;
+  }
+
+  /** Forgetting costs a repeated fetch; failing the run for it would cost more. */
+  private async settledUrls(phoneId: string): Promise<Set<string>> {
+    try {
+      return await loadSettledUrls(this.opts.db, phoneId);
+    } catch (err) {
+      this.log.warn({ err: describeIngestError(err) }, 'could not read earlier runs');
+      return new Set();
+    }
+  }
+
+  /** Every row for a URL, whichever phone it is stored under. */
+  private async storedSources(
+    url: string,
+  ): Promise<{ id: string; phoneId: string; status: string }[]> {
+    return this.opts.db
+      .select({ id: sources.id, phoneId: sources.phoneId, status: sources.status })
+      .from(sources)
+      .where(sql`${sources.url} = ${url}`)
+      .limit(20);
+  }
+
+  private async isLinked(
+    known: readonly { id: string; phoneId: string }[],
+    phoneId: string,
+  ): Promise<boolean> {
+    if (known.some((source) => source.phoneId === phoneId)) return true;
+    const links = await this.opts.db
+      .select({ id: sourcePhoneLinks.id })
+      .from(sourcePhoneLinks)
+      .where(
+        and(
+          inArray(
+            sourcePhoneLinks.sourceId,
+            known.map((source) => source.id),
+          ),
+          eq(sourcePhoneLinks.phoneId, phoneId),
+        ),
+      )
+      .limit(1);
+    return links.length > 0;
   }
 
   async ingestPhoneBySlug(
@@ -287,8 +325,73 @@ export class IngestOrchestrator {
     let chunksWritten = 0;
     const errors: Array<{ url: string; error: string }> = [];
 
+    const settled = options.retrySettled ? new Set<string>() : await this.settledUrls(phone.id);
+
     for (const candidate of candidates) {
+      if (settled.has(candidate.url)) {
+        skippedDuplicate += 1;
+        continue;
+      }
+      // Where a failure happened and whose it is, for the one failed run recorded below.
+      let stage: IngestStage = 'fetch';
+      let owner = phone.id;
       try {
+        // A URL that is already stored needs no network and no model call, so look before fetching.
+        const rows = options.dryRun ? [] : await this.storedSources(candidate.url);
+        if (rows.some((r) => r.phoneId === phone.id && r.status === 'removed')) {
+          await this.writer.recordRejectedRun({
+            adapterName: adapter.type,
+            phoneId: phone.id,
+            sourceUrl: candidate.url,
+            candidateTitle: candidate.title,
+            stage: 'fetch',
+            rejectedReason: 'source-removed',
+            tier: options.tier ?? null,
+            discoveryStrategy: options.discoveryStrategy ?? null,
+          });
+          skippedRejected += 1;
+          continue;
+        }
+        const known = rows.filter((r) => r.status !== 'removed' && r.status !== 'stale');
+        if (known.length > 0) {
+          const linked = await this.isLinked(known, phone.id);
+          if (linked) {
+            await this.writer.recordRejectedRun({
+              adapterName: adapter.type,
+              phoneId: phone.id,
+              sourceUrl: candidate.url,
+              candidateTitle: candidate.title,
+              stage: 'fetch',
+              rejectedReason: 'unchanged-content',
+              tier: options.tier ?? null,
+              discoveryStrategy: options.discoveryStrategy ?? null,
+            });
+            skippedDuplicate += 1;
+            continue;
+          }
+
+          // Stored under another phone: give this one the excerpts that name it.
+          stage = 'write';
+          const linkedChunks = await this.writer.linkSource({
+            sourceId: known[0]!.id,
+            primaryPhoneId: known[0]!.phoneId,
+            phoneId: phone.id,
+            aliases: await this.loadAliases(),
+            adapterName: adapter.type,
+            url: candidate.url,
+            title: candidate.title,
+            tier: options.tier ?? null,
+            discoveryStrategy: options.discoveryStrategy ?? null,
+          });
+          if (linkedChunks > 0) {
+            sourcesWritten += 1;
+            chunksWritten += linkedChunks;
+          } else {
+            skippedRejected += 1;
+          }
+          continue;
+        }
+
         const raw = await adapter.fetch(candidate);
         fetched += 1;
 
@@ -301,126 +404,6 @@ export class IngestOrchestrator {
           continue;
         }
 
-        // Source identity is URL-wide, including comparisons previously assigned to another phone.
-        const known = await this.opts.db
-          .select({ id: sources.id, phoneId: sources.phoneId, contentHash: sources.contentHash })
-          .from(sources)
-          .where(sql`${sources.url} = ${candidate.url} and ${sources.status} = 'active'`)
-          .limit(1);
-
-        if (known.length > 0) {
-          const existingSource = known[0]!;
-
-          // Check if current phone is already linked to this source
-          const existingLink = await this.opts.db
-            .select({ id: sourcePhoneLinks.id })
-            .from(sourcePhoneLinks)
-            .where(
-              and(
-                eq(sourcePhoneLinks.sourceId, existingSource.id),
-                eq(sourcePhoneLinks.phoneId, phone.id),
-              ),
-            )
-            .limit(1);
-
-          if (existingLink.length > 0) {
-            await this.writer.recordRejectedRun({
-              adapterName: adapter.type,
-              phoneId: phone.id,
-              sourceUrl: candidate.url,
-              candidateTitle: candidate.title,
-              stage: 'fetch',
-              rejectedReason: 'unchanged-content',
-              tier: options.tier ?? null,
-              discoveryStrategy: options.discoveryStrategy ?? null,
-            });
-            skippedDuplicate++;
-            continue;
-          }
-
-          // ZERO-I/O FAST LINK: Current phone is not linked yet!
-          // Connect phone in source_phone_links and selectively index matching comparison chunks.
-          log.info(
-            { url: candidate.url, phone: phone.slug, existingSourceId: existingSource.id },
-            'URL exists; executing Zero-I/O fast secondary linking',
-          );
-
-          await this.opts.db
-            .insert(sourcePhoneLinks)
-            .values({
-              sourceId: existingSource.id,
-              phoneId: phone.id,
-              role: 'secondary',
-              relevance: '0.80',
-            })
-            .onConflictDoNothing();
-
-          const primaryChunks = await this.opts.db
-            .select()
-            .from(chunks)
-            .where(
-              and(
-                eq(chunks.sourceId, existingSource.id),
-                eq(chunks.phoneId, existingSource.phoneId),
-              ),
-            );
-
-          const aliases = await this.loadAliases();
-          const phoneAliases = aliases.filter((a) => a.phoneId === phone.id);
-
-          const secondaryChunksToInsert: Array<typeof chunks.$inferInsert> = [];
-          for (const pc of primaryChunks) {
-            if (phoneAliases.length > 0 && matchAliases(pc.text, phoneAliases).length > 0) {
-              secondaryChunksToInsert.push({
-                sourceId: existingSource.id,
-                phoneId: phone.id,
-                chunkIndex: pc.chunkIndex,
-                text: pc.rawExcerpt ?? pc.text,
-                rawExcerpt: pc.rawExcerpt ?? pc.text,
-                contextualPreamble: `[COMPARISON EXCERPT: Symmetrical Link for ${phone.slug}]`,
-                embeddingVersion: pc.embeddingVersion,
-                startTs: pc.startTs,
-                endTs: pc.endTs,
-                anchor: pc.anchor,
-                tokens: pc.tokens,
-                embedding: pc.embedding,
-                embeddingModel: pc.embeddingModel,
-                metadata: {
-                  ...((pc.metadata as Record<string, unknown>) ?? {}),
-                  role: 'secondary',
-                },
-              });
-            }
-          }
-
-          if (secondaryChunksToInsert.length > 0) {
-            // Content-addressed (Plan 35 WP-05): re-running the link is a no-op, not a duplicate.
-            const hashes = chunkContentHashes(
-              existingSource.id,
-              secondaryChunksToInsert.map((c) => ({
-                phoneId: c.phoneId,
-                rawExcerpt: c.rawExcerpt ?? c.text,
-              })),
-            );
-            const inserted = await this.opts.db
-              .insert(chunks)
-              .values(secondaryChunksToInsert.map((c, i) => ({ ...c, contentHash: hashes[i]! })))
-              .onConflictDoNothing()
-              .returning({ id: chunks.id });
-            chunksWritten += Array.isArray(inserted)
-              ? inserted.length
-              : secondaryChunksToInsert.length;
-          }
-
-          await this.opts.db
-            .update(phones)
-            .set({ nextScorecardAt: sql`now()`, updatedAt: sql`now()` })
-            .where(eq(phones.id, phone.id));
-
-          sourcesWritten += 1;
-          continue;
-        }
-
         // Disambiguator: if the title/description mentions >=2 distinct
         // phones (alias match), pick the primary + secondaries. The primary
         // may differ from the ingesting phone — e.g. phone A's discovery
@@ -430,71 +413,64 @@ export class IngestOrchestrator {
         let primaryRelevance: number | null = null;
 
         if (this.disambiguator) {
-          try {
-            const aliases = await this.loadAliases();
-            const text = [
-              candidate.title,
-              (candidate.raw as Record<string, unknown>)?.description ?? '',
-            ]
-              .filter(Boolean)
-              .join('\n');
-            const matches: AliasMatch[] = aliases.length > 0 ? matchAliases(text, aliases) : [];
-            if (matches.length >= 2) {
-              const decision = await this.disambiguator.resolve({
-                sourceType: adapter.type,
-                title: candidate.title,
-                description: (candidate.raw as Record<string, unknown>)?.description as
-                  | string
-                  | undefined,
-                channel: candidate.channel,
-                author: candidate.author,
-                candidates: matches,
-              });
-              primaryRelevance = decision.primaryConfidence;
-              if (decision.primary.slug !== phone.slug) {
-                if (this.opts.phoneLookup) {
-                  try {
-                    const resolved = await this.opts.phoneLookup(decision.primary.slug);
-                    if (resolved) {
-                      log.info(
-                        {
-                          url: candidate.url,
-                          from: phone.slug,
-                          to: resolved.slug,
-                          confidence: decision.primaryConfidence,
-                        },
-                        'disambiguator reassigned primary phone',
-                      );
-                      primaryPhone = {
-                        id: resolved.id,
-                        slug: resolved.slug,
-                        brand: resolved.brand,
-                        model: resolved.model,
-                        launchDate: phone.launchDate,
-                      };
-                      secondaryLinks = [
-                        { phoneId: phone.id, relevance: 0.5 },
-                        ...decision.secondary
-                          .filter((s) => s.match.slug !== resolved.slug)
-                          .map((s) => ({ phoneId: s.match.phoneId, relevance: s.relevance })),
-                      ];
-                    } else {
-                      secondaryLinks = decision.secondary.map((s) => ({
-                        phoneId: s.match.phoneId,
-                        relevance: s.relevance,
-                      }));
-                    }
-                  } catch (err) {
-                    log.warn(
-                      { err: errMsg(err) },
-                      'phoneLookup failed; keeping ingesting phone as primary',
+          const aliases = await this.loadAliases();
+          const text = [
+            candidate.title,
+            (candidate.raw as Record<string, unknown>)?.description ?? '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+          const matches: AliasMatch[] = aliases.length > 0 ? matchAliases(text, aliases) : [];
+          if (matches.length >= 2) {
+            const decision = await this.disambiguator.resolve({
+              sourceType: adapter.type,
+              title: candidate.title,
+              description: (candidate.raw as Record<string, unknown>)?.description as
+                | string
+                | undefined,
+              channel: candidate.channel,
+              author: candidate.author,
+              candidates: matches,
+            });
+            primaryRelevance = decision.primaryConfidence;
+            if (decision.primary.slug !== phone.slug) {
+              if (this.opts.phoneLookup) {
+                try {
+                  const resolved = await this.opts.phoneLookup(decision.primary.slug);
+                  if (resolved) {
+                    log.info(
+                      {
+                        url: candidate.url,
+                        from: phone.slug,
+                        to: resolved.slug,
+                        confidence: decision.primaryConfidence,
+                      },
+                      'disambiguator reassigned primary phone',
                     );
+                    primaryPhone = {
+                      id: resolved.id,
+                      slug: resolved.slug,
+                      brand: resolved.brand,
+                      model: resolved.model,
+                      launchDate: phone.launchDate,
+                    };
+                    secondaryLinks = [
+                      { phoneId: phone.id, relevance: 0.5 },
+                      ...decision.secondary
+                        .filter((s) => s.match.slug !== resolved.slug)
+                        .map((s) => ({ phoneId: s.match.phoneId, relevance: s.relevance })),
+                    ];
+                  } else {
+                    secondaryLinks = decision.secondary.map((s) => ({
+                      phoneId: s.match.phoneId,
+                      relevance: s.relevance,
+                    }));
                   }
-                } else {
-                  secondaryLinks = decision.secondary.map((s) => ({
-                    phoneId: s.match.phoneId,
-                    relevance: s.relevance,
-                  }));
+                } catch (err) {
+                  log.warn(
+                    { err: errMsg(err) },
+                    'phoneLookup failed; keeping ingesting phone as primary',
+                  );
                 }
               } else {
                 secondaryLinks = decision.secondary.map((s) => ({
@@ -502,30 +478,19 @@ export class IngestOrchestrator {
                   relevance: s.relevance,
                 }));
               }
+            } else {
+              secondaryLinks = decision.secondary.map((s) => ({
+                phoneId: s.match.phoneId,
+                relevance: s.relevance,
+              }));
             }
-          } catch (disambigErr) {
-            const code = classifyIngestError(disambigErr);
-            await this.writer.recordFailedRun({
-              adapterName: adapter.type,
-              phoneId: phone.id,
-              sourceUrl: candidate.url,
-              candidateTitle: candidate.title,
-              stage: 'fetch',
-              errorCode: code,
-              error: errMsg(disambigErr),
-              retryAfter: computeRetryAfter(code),
-              tier: options.tier ?? null,
-              discoveryStrategy: options.discoveryStrategy ?? null,
-            });
-            errors.push({ url: candidate.url, error: errMsg(disambigErr) });
-            log.error({ url: candidate.url, err: errMsg(disambigErr) }, 'disambiguator failed');
-            continue;
           }
         }
+        owner = primaryPhone.id;
 
         // Hash pre-check: skip chunking, curator, and embed when content is unchanged.
         const existingSource = await this.opts.db
-          .select({ id: sources.id, contentHash: sources.contentHash })
+          .select({ id: sources.id, contentHash: sources.contentHash, status: sources.status })
           .from(sources)
           .where(sql`${sources.phoneId} = ${primaryPhone.id} and ${sources.url} = ${candidate.url}`)
           .limit(1);
@@ -556,6 +521,21 @@ export class IngestOrchestrator {
           continue;
         }
 
+        if (existingSource[0]?.status === 'removed') {
+          await this.writer.recordRejectedRun({
+            adapterName: adapter.type,
+            phoneId: primaryPhone.id,
+            sourceUrl: candidate.url,
+            candidateTitle: candidate.title,
+            stage: 'fetch',
+            rejectedReason: 'source-removed',
+            tier: options.tier ?? null,
+            discoveryStrategy: options.discoveryStrategy ?? null,
+          });
+          skippedRejected += 1;
+          continue;
+        }
+
         // Plan 35 WP-27: flag sponsored sources and chunks that address the model before they are written.
         const rawChunks = annotateChunks(adapter.chunk(raw), raw.body);
         if (rawChunks.length === 0) {
@@ -573,62 +553,44 @@ export class IngestOrchestrator {
             }
           | undefined;
         if (this.curator) {
-          try {
-            const decision = await this.curator.decide({
-              phone: {
-                slug: primaryPhone.slug,
-                brand: primaryPhone.brand,
-                model: primaryPhone.model,
+          stage = 'curator';
+          const decision = await this.curator.decide({
+            phone: {
+              slug: primaryPhone.slug,
+              brand: primaryPhone.brand,
+              model: primaryPhone.model,
+            },
+            sourceType: adapter.type,
+            raw,
+            sampleChunks: rawChunks.slice(0, 3),
+          });
+          enrichment = {
+            relevance: decision.verdict.relevance,
+            quality: decision.verdict.quality,
+            sentimentSummary: decision.verdict.sentimentSummary,
+            aspectsCovered: decision.verdict.aspectsCovered,
+          };
+          if (!decision.keep) {
+            log.info(
+              {
+                url: candidate.url,
+                rejectedReason: decision.rejectedReason,
+                relevance: decision.verdict.relevance,
+                quality: decision.verdict.quality,
               },
-              sourceType: adapter.type,
-              raw,
-              sampleChunks: rawChunks.slice(0, 3),
-            });
-            enrichment = {
-              relevance: decision.verdict.relevance,
-              quality: decision.verdict.quality,
-              sentimentSummary: decision.verdict.sentimentSummary,
-              aspectsCovered: decision.verdict.aspectsCovered,
-            };
-            if (!decision.keep) {
-              log.info(
-                {
-                  url: candidate.url,
-                  rejectedReason: decision.rejectedReason,
-                  relevance: decision.verdict.relevance,
-                  quality: decision.verdict.quality,
-                },
-                'curator rejected source; skipping embed + write',
-              );
-              await this.writer.recordRejectedRun({
-                adapterName: adapter.type,
-                phoneId: primaryPhone.id,
-                sourceUrl: candidate.url,
-                candidateTitle: candidate.title,
-                rejectedReason: decision.rejectedReason ?? 'curator-rejected',
-                stage: 'curator',
-                tier: options.tier ?? null,
-                discoveryStrategy: options.discoveryStrategy ?? null,
-              });
-              skippedRejected += 1;
-              continue;
-            }
-          } catch (curatorErr) {
-            const code = classifyIngestError(curatorErr);
-            await this.writer.recordFailedRun({
+              'curator rejected source; skipping embed + write',
+            );
+            await this.writer.recordRejectedRun({
               adapterName: adapter.type,
               phoneId: primaryPhone.id,
               sourceUrl: candidate.url,
               candidateTitle: candidate.title,
+              rejectedReason: decision.rejectedReason ?? 'curator-rejected',
               stage: 'curator',
-              errorCode: code,
-              error: errMsg(curatorErr),
-              retryAfter: computeRetryAfter(code),
               tier: options.tier ?? null,
               discoveryStrategy: options.discoveryStrategy ?? null,
             });
-            errors.push({ url: candidate.url, error: errMsg(curatorErr) });
-            log.error({ url: candidate.url, err: errMsg(curatorErr) }, 'curator failed');
+            skippedRejected += 1;
             continue;
           }
         }
@@ -667,35 +629,16 @@ export class IngestOrchestrator {
           contextualizedChunks,
         );
 
-        let embeddingModel: string;
-        let embeddings: Array<number[] | null>;
-        try {
-          const toEmbed = contextualizedChunks.filter((_, i) => !reusable.has(i));
-          const embedResult = await this.embedder.embedAll(toEmbed.map((c) => c.embeddingText));
-          embeddingModel = embedResult.model;
-          let next = 0;
-          embeddings = contextualizedChunks.map((_, i) =>
-            reusable.has(i) ? null : embedResult.embeddings[next++]!,
-          );
-        } catch (embedErr) {
-          const code = classifyIngestError(embedErr);
-          await this.writer.recordFailedRun({
-            adapterName: adapter.type,
-            phoneId: primaryPhone.id,
-            sourceUrl: candidate.url,
-            candidateTitle: candidate.title,
-            stage: 'embed',
-            errorCode: code,
-            error: errMsg(embedErr),
-            retryAfter: computeRetryAfter(code),
-            tier: options.tier ?? null,
-            discoveryStrategy: options.discoveryStrategy ?? null,
-          });
-          errors.push({ url: candidate.url, error: errMsg(embedErr) });
-          log.error({ url: candidate.url, err: errMsg(embedErr) }, 'embed failed');
-          continue;
-        }
+        stage = 'embed';
+        const toEmbed = contextualizedChunks.filter((_, i) => !reusable.has(i));
+        const embedResult = await this.embedder.embedAll(toEmbed.map((c) => c.embeddingText));
+        const embeddingModel = embedResult.model;
+        let next = 0;
+        const embeddings: Array<number[] | null> = contextualizedChunks.map((_, i) =>
+          reusable.has(i) ? null : embedResult.embeddings[next++]!,
+        );
 
+        stage = 'write';
         const prepared = contextualizedChunks.map((rc, i) => ({
           raw: rc,
           embedding: embeddings[i] ?? null,
@@ -731,12 +674,12 @@ export class IngestOrchestrator {
           log.info({ url: candidate.url, chunks: result.chunkCount }, 'source written');
         }
       } catch (err) {
-        const message = errMsg(err);
+        const message = describeIngestError(err);
         if (err instanceof NotFoundError) {
           skippedUnusable += 1;
           await this.writer.recordRejectedRun({
             adapterName: adapter.type,
-            phoneId: phone.id,
+            phoneId: owner,
             sourceUrl: candidate.url,
             candidateTitle: candidate.title,
             rejectedReason: `unusable:${message}`,
@@ -752,10 +695,10 @@ export class IngestOrchestrator {
           const code = classifyIngestError(err);
           await this.writer.recordFailedRun({
             adapterName: adapter.type,
-            phoneId: phone.id,
+            phoneId: owner,
             sourceUrl: candidate.url,
             candidateTitle: candidate.title,
-            stage: 'fetch',
+            stage,
             errorCode: code,
             error: message,
             retryAfter: computeRetryAfter(code),
@@ -763,7 +706,7 @@ export class IngestOrchestrator {
             discoveryStrategy: options.discoveryStrategy ?? null,
           });
           errors.push({ url: candidate.url, error: message });
-          log.error({ url: candidate.url, err: message }, 'source failed');
+          log.error({ url: candidate.url, stage, err: message }, 'source failed');
         }
       }
     }

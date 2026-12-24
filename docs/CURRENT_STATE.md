@@ -63,7 +63,7 @@ experiences on one site:
 
 **Stack summary.** Next.js 16 · Drizzle ORM → Supabase Postgres + pgvector ·
 Gemini 3 Flash Preview / 2.5 Pro via Vercel AI SDK · TypeScript ingestion adapters
-(`youtubei.js` · Reddit public JSON · `@mozilla/readability` + `linkedom`).
+(`youtubei.js` · Reddit API · `@mozilla/readability` + `linkedom`).
 Runs entirely on free tiers.
 
 **This is a portfolio/learning project.** See

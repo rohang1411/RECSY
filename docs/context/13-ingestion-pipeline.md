@@ -67,25 +67,41 @@ These decide what a phone's `spec_json` may hold.
   passed from `fetch()` → `chunk()` via `RawSource.transient` so
   timestamps survive without bloating `sources.raw_json`.
 
-- **Reddit** (`adapters/reddit.ts`). Reddit's public JSON endpoints — no
-  OAuth required. Discovery searches an allowlist (`r/Android`,
-  `r/GooglePixel`, `r/apple`, `r/iphone`, `r/OnePlus`, `r/nothingtech`, …)
-  for the phone model over the last year. Thread + top-N comments above
-  `MIN_COMMENT_SCORE`. Spam / karma floors applied.
+- **Reddit** (`adapters/reddit.ts`). Reddit's API with app credentials
+  (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`); without them it finds
+  nothing, because reddit.com disallows anonymous bots. Discovery searches an
+  allowlist (`r/Android`, `r/GooglePixel`, `r/apple`, `r/iphone`,
+  `r/OnePlus`, `r/nothingtech`, …) for the phone model over the last year.
+  Thread + top-N comments above `MIN_COMMENT_SCORE`. Spam / karma floors applied.
 - **Article** (`adapters/article.ts`). `linkedom` + `@mozilla/readability`
-  (same algorithm as Firefox Reader View). Discovery uses DuckDuckGo HTML Lite to search for reviews and filters against trusted `domain_profiles`; URLs can also be supplied via the CLI's `--url` flag.
+  (same algorithm as Firefox Reader View). It has no discovery of its own:
+  URLs come from the editorial feeds (`scripts/source-watch.ts` queues them)
+  or the CLI's `--url` flag. Pages are fetched through `PoliteHttp` (`http.ts`):
+  one User-Agent that names the bot, robots.txt obeyed, requests spaced per host.
+- **Licences** (`licence.ts`). GSMArena text is not collected.
 
 ### Orchestration
 
 - `IngestOrchestrator` coordinates `discover → fetch → chunk → embed →
 write` per phone × adapter. Candidates fetched serially per adapter (be
   a polite bot). Adapters run serially per phone.
-- Idempotency via `sources.content_hash` (sha256 of normalised body):
-  matching hash → skip re-embed and re-insert entirely; record
-  `ingest_runs.status = skipped`.
+- A URL already stored is not fetched again: a phone already linked to it is
+  skipped, and any other phone gets the excerpts that name it, without a
+  network or model call. Within one write, `sources.content_hash` (sha256 of
+  the normalised body) skips unchanged content. A source marked `removed`
+  stays removed.
+- Candidates an earlier run settled are not tried again for a while
+  (`settled.ts`): an unreadable page for 7 days, a curator rejection for 30,
+  a page whose fetch keeps failing for 7. `pnpm ingest --url` tries anyway.
+- Phones are told apart by alias (`agents/alias-match.ts`). A bare number
+  never matches, an alias such as "9 Pro" needs its brand nearby, and
+  "iPhone 16" does not match "iPhone 16 Plus".
+- Chunks stay within the token target; a run of text without sentence breaks
+  is cut between words.
 - Embedding: `ChunkEmbedder` batches 50 texts/call, concurrency 1,
   exponential backoff via `p-retry`.
-- Writing: single transaction per source replaces chunks atomically.
+- Writing: single transaction per source. Chunks that are gone are retired,
+  not deleted, and other phones linked to the source keep their excerpts.
 - Telemetry: one `ingest_runs` row per **terminal** source attempt
   (`status` ∈ `success | skipped | failed`). Since 2026-05-15, curator /
   embed / disambiguator / fetch failures also call `recordFailedRun` with
