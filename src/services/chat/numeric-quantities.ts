@@ -101,12 +101,13 @@ const CURRENCY_SYMBOL: Readonly<Record<string, QuantityUnit>> = {
 
 const NUMBER_RE = new RegExp(
   [
+    // "x" before another number is a dimension separator (147.0 x 70.6 mm), not a zoom factor
     // not glued to a word, so "S24" and "A15" are not read as 24 and 15
     '(?<![\\w.])',
     '(?:(?<cur>[$€£₹¥])\\s?)?',
     // 1,299.99 | 5,000 | 5000 | 6.7
     '(?<num>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)',
-    '(?:\\s?(?<unit>mah|khz|mhz|ghz|hz|nits?|inch(?:es)?|mm|cm|kg|gb|tb|mb|mp|w|g|k|x|years?|yrs?|hours?|hrs?|h|usd|eur|gbp|inr|jpy|dollars?)(?![a-z0-9])|\\s?(?<sym>["%]))?',
+    '(?:\\s?(?<unit>mah|khz|mhz|ghz|hz|nits?|inch(?:es)?|mm|cm|kg|gb|tb|mb|mp|w|g|k|x(?!\\s*\\d)|years?|yrs?|hours?|hrs?|h|usd|eur|gbp|inr|jpy|dollars?)(?![a-z0-9])|\\s?(?<sym>["%]))?',
   ].join(''),
   'giu',
 );

@@ -8,7 +8,8 @@
  * number, by value and unit, with the numbers of the cited chunk (`numeric-quantities.ts`), and (2) measures how many
  * of the sentence's content words appear in the cited chunk. A failed check strips the tag (buffered path) or
  * flags the sentence (streaming path, which has already shown it). Real support checking, where a model reads the
- * sentence and its sources, is `support-check.ts`. The result fields keep their old names (`entailmentScore`,
+ * sentence and its sources, is `support-check.ts`. A sentence that cites several chunks is checked against all of
+ * them together. The result fields keep their old names (`entailmentScore`,
  * `unsupportedClaims`) because they are stored in `chat_queries`; read them as consistency scores.
  *
  * Used by: `src/services/chat/answer.ts`, `src/services/chat/answer-stream.ts`.
@@ -17,7 +18,7 @@
 import { stripCitationTags } from '@/lib/unverified';
 
 import { extractCitationIds } from './citations';
-import { findUnsupportedQuantities } from './numeric-quantities';
+import { extractQuantities, findUnsupportedQuantities } from './numeric-quantities';
 
 export type ConsistencyClass = 'CONSISTENT' | 'WEAK' | 'CONFLICT';
 
@@ -52,6 +53,39 @@ interface ChunkPremise {
   readonly text: string;
 }
 
+/** Word-overlap share below which a source is unrelated to a sentence. */
+const WEAK_OVERLAP = 0.25;
+
+const STOP_WORDS = new Set([
+  'the',
+  'is',
+  'at',
+  'which',
+  'on',
+  'and',
+  'a',
+  'an',
+  'in',
+  'it',
+  'to',
+  'for',
+  'of',
+  'with',
+  'this',
+  'that',
+  'has',
+]);
+
+/** Share of the sentence's content words found in the premise; 1 when it has none. Both are lowercase. */
+function wordOverlap(sentence: string, premise: string): number {
+  const tokens = sentence
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+  if (tokens.length === 0) return 1;
+  return tokens.filter((t) => premise.includes(t)).length / tokens.length;
+}
+
 /**
  * Evaluates sentence-level entailment against cited chunk premise.
  */
@@ -75,48 +109,13 @@ export function checkSentenceConsistency(
   }
 
   // 2. Lexical term overlap
-  const stopWords = new Set([
-    'the',
-    'is',
-    'at',
-    'which',
-    'on',
-    'and',
-    'a',
-    'an',
-    'in',
-    'it',
-    'to',
-    'for',
-    'of',
-    'with',
-    'this',
-    'that',
-    'has',
-  ]);
-  const sTokens = sWithoutTags
-    .replace(/[^\w\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length > 2 && !stopWords.has(w));
-
-  if (sTokens.length === 0) {
-    return { classification: 'CONSISTENT', score: 1.0 };
-  }
-
-  let matches = 0;
-  for (const token of sTokens) {
-    if (pClean.includes(token)) {
-      matches++;
-    }
-  }
-
-  const overlapRatio = matches / sTokens.length;
+  const overlapRatio = wordOverlap(sWithoutTags, pClean);
 
   if (overlapRatio >= 0.5) {
     return { classification: 'CONSISTENT', score: Math.min(1.0, 0.6 + overlapRatio * 0.4) };
   }
 
-  if (overlapRatio >= 0.25) {
+  if (overlapRatio >= WEAK_OVERLAP) {
     return {
       classification: 'WEAK',
       score: 0.4,
@@ -129,6 +128,18 @@ export function checkSentenceConsistency(
     score: 0.1,
     reason: 'unrelated_premise',
   };
+}
+
+/**
+ * Whether one cited source backs any part of a sentence: it has one of the sentence's numbers, or enough of
+ * its words. Used only for sentences that their cited sources support together.
+ */
+function contributes(sentence: string, premise: string): boolean {
+  const claim = stripTags(sentence).toLowerCase();
+  const numbers = extractQuantities(claim);
+  const missing = findUnsupportedQuantities(claim, premise.toLowerCase());
+  if (missing.length < numbers.length) return true;
+  return wordOverlap(claim, premise.toLowerCase()) >= WEAK_OVERLAP;
 }
 
 /**
@@ -162,12 +173,19 @@ export function checkAnswerConsistency(
     const citationIds = extractCitationIds(sent);
     if (citationIds.length === 0) continue;
 
-    for (const rawId of citationIds) {
-      const id = rawId.toLowerCase();
-      evaluatedSentenceCount++;
-      const premise = chunksById.get(id);
+    const cited = citationIds.map((raw) => {
+      const id = raw.toLowerCase();
+      return { id, premise: chunksById.get(id) };
+    });
+    // A sentence is read against everything it cites: an answer often takes one number from one source and
+    // the next from another, and checking each source alone flagged such sentences although they are supported.
+    const premises = cited.flatMap((c) => (c.premise === undefined ? [] : [c.premise]));
+    const whole = premises.length > 0 ? checkSentenceConsistency(sent, premises.join('\n')) : null;
 
-      if (!premise) {
+    for (const { id, premise } of cited) {
+      evaluatedSentenceCount++;
+
+      if (premise === undefined) {
         // Tag references non-existent chunk in context
         unsupportedClaims++;
         flag(sent, 'phantom_chunk_id');
@@ -183,14 +201,18 @@ export function checkAnswerConsistency(
         continue;
       }
 
-      const res = checkSentenceConsistency(sent, premise);
+      // When the cited sources together support the sentence, only a citation that adds nothing is rejected.
+      const res =
+        whole!.classification === 'CONSISTENT' && contributes(sent, premise)
+          ? whole!
+          : checkSentenceConsistency(sent, premise);
       runningScoreTotal += res.score;
 
       if (res.classification === 'CONSISTENT') {
         supportedClaims++;
       } else {
         unsupportedClaims++;
-        flag(sent, res.reason ?? 'inconsistent');
+        if (whole!.classification !== 'CONSISTENT') flag(sent, whole!.reason ?? 'inconsistent');
         // Strip unentailed citation
         verifiedText = verifiedText.replace(new RegExp(`\\[c:${id}\\]`, 'gi'), '');
       }

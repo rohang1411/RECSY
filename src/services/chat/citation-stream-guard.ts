@@ -4,6 +4,7 @@
  * Real-time token stream guard for citation tags:
  * - Emits text outside possible tags immediately.
  * - Buffers candidate tags starting with `[` (up to 40 chars).
+ * - A full-width citation (【c:<uuid>】, as some fallback models write it) is rewritten to `[c:<uuid>]` first.
  * - Complete valid tags referencing allowed retrieved chunks are emitted and reported via newlyCited.
  * - Hallucinated or invalid tags are stripped, stats.strippedTags incremented, and doubled spaces collapsed.
  * - Incomplete tags at flush starting with `[c:` are stripped; non-tags are emitted.
@@ -13,6 +14,8 @@ export interface CitationGuardStats {
   readonly emittedTags: number;
   readonly strippedTags: number;
 }
+
+import { readWideCitation } from './citations';
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const MAX_TAG_LENGTH = 40; // [c: + 36 uuid + ]
@@ -61,7 +64,24 @@ export class CitationStreamGuard {
     const newlyCited: string[] = [];
 
     while (this.buffer.length > 0) {
-      const openIdx = this.buffer.indexOf('[');
+      const wideIdx = this.buffer.indexOf('【');
+      let openIdx = this.buffer.indexOf('[');
+
+      if (wideIdx !== -1 && (openIdx === -1 || wideIdx < openIdx)) {
+        output += this.buffer.slice(0, wideIdx);
+        this.buffer = this.buffer.slice(wideIdx);
+        const read = readWideCitation(this.buffer);
+        if (read === 'incomplete' && !isFlush) break;
+        if (read && read !== 'incomplete') {
+          // Handled below as an ordinary tag, so the same allow-list applies to it.
+          this.buffer = read.tag + this.buffer.slice(read.length);
+        } else {
+          output += '【';
+          this.buffer = this.buffer.slice(1);
+        }
+        continue;
+      }
+      openIdx = this.buffer.indexOf('[');
 
       // No bracket in buffer
       if (openIdx === -1) {
