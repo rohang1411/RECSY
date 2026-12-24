@@ -20,17 +20,19 @@ export interface DomainSeed {
   robotsRespected: boolean;
   rssFeedUrl?: string;
   notes?: string;
+  status?: 'active' | 'disabled';
 }
 
 export const DOMAIN_SEEDS: readonly DomainSeed[] = [
-  // Primary target — GSMArena has both news and review sections.
+  // Not collected. https://www.gsmarena.com/license.xml prohibits "ai-inference", and everything this pipeline
+  // ingests is retrieved into model prompts.
   {
     host: 'gsmarena.com',
+    status: 'disabled',
     trustWeight: '0.92',
     rateLimitMs: 4_000,
     robotsRespected: true,
-    rssFeedUrl: 'https://www.gsmarena.com/rss-news-reviews.php3',
-    notes: 'Primary spec + review source. Cloudflare-sensitive; stay under 1 req/4s.',
+    notes: 'Disabled: licence prohibits AI inference use.',
   },
   {
     host: 'reddit.com',
@@ -93,7 +95,7 @@ export const DOMAIN_SEEDS: readonly DomainSeed[] = [
     trustWeight: '0.92',
     rateLimitMs: 3_000,
     robotsRespected: true,
-    rssFeedUrl: 'https://feeds.arstechnica.com/arstechnica/reviews',
+    rssFeedUrl: 'https://arstechnica.com/gadgets/feed/',
     notes: 'Deep silicon architecture analysis, Linux kernel changes, display tech.',
   },
   {
@@ -101,7 +103,7 @@ export const DOMAIN_SEEDS: readonly DomainSeed[] = [
     trustWeight: '0.92',
     rateLimitMs: 3_000,
     robotsRespected: true,
-    rssFeedUrl: 'https://www.notebookcheck.net/News.152.0.rss',
+    rssFeedUrl: 'https://www.notebookcheck.net/RSS-Feed-Notebook-Reviews.8156.0.html',
     notes: 'PWM frequency, thermal camera imaging, sustained benchmark throttling.',
   },
   {
@@ -127,9 +129,9 @@ export const DOMAIN_SEEDS: readonly DomainSeed[] = [
   { host: 'cnet.com', trustWeight: '0.70', rateLimitMs: 3_000, robotsRespected: true },
 ];
 
-export async function seedDomainProfiles(
-  db: PostgresJsDatabase<Record<string, never>>,
-): Promise<{ upserted: number }> {
+export async function seedDomainProfiles<
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(db: PostgresJsDatabase<TSchema>): Promise<{ upserted: number }> {
   if (DOMAIN_SEEDS.length === 0) return { upserted: 0 };
   const rows = DOMAIN_SEEDS.map((s) => ({
     host: s.host.toLowerCase(),
@@ -137,7 +139,7 @@ export async function seedDomainProfiles(
     rateLimitMs: s.rateLimitMs,
     robotsRespected: s.robotsRespected,
     rssFeedUrl: s.rssFeedUrl ?? null,
-    status: 'active' as const,
+    status: s.status ?? ('active' as const),
   }));
   const result = await db
     .insert(domainProfiles)
@@ -149,7 +151,8 @@ export async function seedDomainProfiles(
         rateLimitMs: sql`excluded.rate_limit_ms`,
         robotsRespected: sql`excluded.robots_respected`,
         rssFeedUrl: sql`excluded.rss_feed_url`,
-        status: sql`excluded.status`,
+        // The seed can disable a host; it does not switch a disabled one back on.
+        status: sql`case when excluded.status = 'disabled' then excluded.status else ${domainProfiles.status} end`,
         updatedAt: sql`now()`,
       },
     })

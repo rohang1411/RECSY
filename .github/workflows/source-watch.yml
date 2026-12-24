@@ -1,7 +1,8 @@
 # =============================================================================
 # source-watch — unified multi-platform scout for YouTube & Editorial RSS feeds.
 #
-# Runs every 6 hours. Polling 36 verified YouTube channels + 10 tech publications.
+# Runs every 6 hours. Polls the channels and publications in scripts/seed/, and fails
+# when a feed needs attention.
 # Matches phone aliases, infers temporal categories (launch, 6m, 1y, comparison),
 # pre-deduplicates against sources and crawl_queue in a single SQL query, and enqueues
 # candidates for tiered ingestion.

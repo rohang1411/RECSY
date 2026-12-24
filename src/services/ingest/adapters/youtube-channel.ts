@@ -26,6 +26,7 @@ import { logger } from '@/services/logger';
 
 import type { AliasMatch, AliasRow } from '../agents/alias-match';
 import { matchAliases } from '../agents/alias-match';
+import { decodeEntities } from '../entities';
 import type { PoliteHttp } from '../http';
 import { YouTubeAdapter } from './youtube';
 import type {
@@ -225,17 +226,7 @@ function tagText(block: string, tag: string): string | null {
   const rx = new RegExp(`<${escaped}\\b[^>]*>([\\s\\S]*?)<\\/${escaped}>`);
   const m = block.match(rx);
   if (!m) return null;
-  return decodeXmlEntities(m[1]!).trim();
-}
-
-function decodeXmlEntities(s: string): string {
-  return s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(parseInt(n, 10)))
-    .replace(/&amp;/g, '&');
+  return decodeEntities(m[1]!).trim();
 }
 
 function errMsg(err: unknown): string {

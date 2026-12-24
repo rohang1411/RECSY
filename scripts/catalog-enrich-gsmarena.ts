@@ -248,6 +248,7 @@ async function main() {
     let spec = null;
     let sourceKey = 'unknown';
     let wikipediaDiagnostics: WikipediaDiagnostics | null = null;
+    let wikipediaReleaseDate: string | undefined;
 
     // -----------------------------------------------------------------------
     // Tier 1: Wikipedia API
@@ -258,6 +259,7 @@ async function main() {
       });
       wikipediaDiagnostics = wikipediaResult.diagnostics;
       spec = wikipediaResult.spec;
+      wikipediaReleaseDate = wikipediaResult.releaseDate;
       if (wikipediaDiagnostics.llmAttempted) {
         llmCalls++;
         if (run) {
@@ -345,7 +347,8 @@ async function main() {
       sourceTier: 'T2' as const,
       brand,
       model,
-      launchDate: candidateReleaseValue(candidate.row),
+      // Only a source that states a release date gives one. A video's publish date is not a launch date.
+      launchDate: statedReleaseDate(candidate.row) ?? wikipediaReleaseDate,
       spec: phoneSpecToCatalogProjectionInput(spec),
     };
 
@@ -454,6 +457,17 @@ function isLikelyPhoneCandidate(candidate: ResolvedCatalogCandidate): boolean {
   );
 }
 
+/** A release date a source states for the phone, leaving out "expected ..." and bare years. */
+function statedReleaseDate(candidate: CatalogCandidateRow): string | undefined {
+  return releaseEvidence(candidate).find(
+    (value) =>
+      !isWeakCatalogReleaseDate(value) &&
+      !/^20\d{2}$/.test(value.trim()) &&
+      catalogReleaseTimestamp(value) > 0,
+  );
+}
+
+/** How recent a candidate is, for ordering and retry only: falls back to when it was mentioned. */
 function candidateReleaseValue(candidate: CatalogCandidateRow): string | undefined {
   const normalized = candidate.normalizedIdentityJson;
   const raw = candidate.rawCandidateJson;

@@ -12,6 +12,7 @@
  * completion with zero errors exits zero.
  */
 import { getDb } from '../src/services/db/client';
+import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import {
   ArticleAdapter,
   IngestOrchestrator,
@@ -107,6 +108,12 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const db = getDb();
   const llm = getLlm();
+
+  const storage = await checkStorageBudget(db);
+  if (!storage.withinBudget) {
+    console.error(`[ingest] ${storage.message}`);
+    process.exit(1);
+  }
 
   const orchestrator = new IngestOrchestrator({
     db,

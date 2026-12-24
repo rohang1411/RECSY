@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { env } from '@/env';
 import { logger } from '@/services/logger';
+import { decodeEntities } from '../entities';
 
 import { parseJson3Transcript, type TranscriptSegment } from './youtube-transcript';
 
@@ -328,19 +329,6 @@ function normaliseCaptionText(text: string): string {
     .replace(/\r?\n+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, code: string) =>
-      String.fromCodePoint(Number.parseInt(code, 16)),
-    );
 }
 
 async function waitForExternalBudget(): Promise<void> {

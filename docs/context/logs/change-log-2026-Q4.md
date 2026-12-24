@@ -3,6 +3,20 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Feed watcher: channels that did not exist, silent failures, invented launch dates
+
+Most seeded YouTube channel ids did not exist and one belonged to another channel; two publication feeds were dead
+and one feed format was never parsed. None of it was visible, because a failed feed returned an empty list. New
+phones also got a launch date made up from the year of a video.
+
+- Channel ids re-read from each channel's page, with the name each feed must show. The seeds are now applied on
+  every watcher run.
+- A feed that cannot be read is reported, and the run fails when it needs a person.
+- Scouted phones carry no launch date. Enrichment takes one only from a source that states it, now including the
+  Wikipedia infobox. Leak and rumour videos are ignored, and a brand is not repeated in the model name.
+- GSMArena is no longer collected: its licence prohibits AI inference use.
+- Ingestion stops at a database size budget, so a busier queue cannot fill the hosted database.
+
 ### 2026-12-24 — Scheduled jobs read their settings as raw text
 
 `SKIP_ENV_VALIDATION=true` (every scheduled workflow) returned `process.env` unparsed. A flag set to `'false'`, or

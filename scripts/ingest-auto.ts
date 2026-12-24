@@ -25,6 +25,7 @@ import { describeMissingSchema, findMissingPublicSchema } from '../src/services/
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { phones } from '../src/services/db/schema';
 import { classifyIngestOutcome } from '../src/services/ingest/outcome';
+import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import {
   ArticleAdapter,
   GsmArenaAdapter,
@@ -293,6 +294,10 @@ async function main(): Promise<void> {
     phoneLookup: makeDbPhoneLookup(db),
   });
 
+  const storage = await checkStorageBudget(db);
+  console.log(`[ingest:auto] ${storage.message}`);
+  if (!storage.withinBudget && !args.dryRun) process.exit(1);
+
   const tiers: IngestTier[] | undefined = args.tier === 'all' ? undefined : [args.tier];
 
   let picked: PickedPhone[];
@@ -373,7 +378,14 @@ async function main(): Promise<void> {
   let successes = 0;
   let failures = 0;
   let empty = 0;
+  let outOfStorage = false;
   for (const phone of picked) {
+    const headroom = await checkStorageBudget(db);
+    if (!headroom.withinBudget && !args.dryRun) {
+      console.error(`[ingest:auto] ${headroom.message}`);
+      outOfStorage = true;
+      break;
+    }
     try {
       let candidatesByType: Partial<Record<SourceType, SourceCandidate[]>> | undefined;
       let adapterTypes: SourceType[] | undefined;
@@ -566,7 +578,7 @@ async function main(): Promise<void> {
     `[ingest:auto] done successes=${successes} empty=${empty} failures=${failures} total=${picked.length}`,
   );
   const shouldFail =
-    failures > 0 && successes === 0 && empty === 0
+    outOfStorage || (failures > 0 && successes === 0 && empty === 0)
       ? true
       : args.failOnZeroSuccess && successes === 0 && picked.length > 0
         ? true
