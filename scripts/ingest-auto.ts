@@ -24,7 +24,12 @@ import { summarizeErrorChainForLogs } from '../src/lib/summarize-error';
 import { describeMissingSchema, findMissingPublicSchema } from '../src/services/db/schema-guard';
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { phones } from '../src/services/db/schema';
-import { classifyIngestOutcome } from '../src/services/ingest/outcome';
+import {
+  addAdapterReads,
+  classifyIngestOutcome,
+  unreadableSources,
+  type AdapterReads,
+} from '../src/services/ingest/outcome';
 import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import {
   ArticleAdapter,
@@ -367,6 +372,7 @@ async function main(): Promise<void> {
   let failures = 0;
   let empty = 0;
   let outOfStorage = false;
+  const reads = new Map<string, AdapterReads>();
   for (const phone of picked) {
     const headroom = await checkStorageBudget(db);
     if (!headroom.withinBudget && !args.dryRun) {
@@ -461,6 +467,7 @@ async function main(): Promise<void> {
         },
       );
 
+      addAdapterReads(reads, summary.adapters);
       if (!args.dryRun && queuedForPhone.length > 0) {
         await reconcileCrawlQueueAfterRun(db, queuedForPhone, summary.adapters);
       }
@@ -568,6 +575,12 @@ async function main(): Promise<void> {
   console.log(
     `[ingest:auto] done successes=${successes} unchanged=${unchanged} empty=${empty} failures=${failures} total=${picked.length}`,
   );
+  for (const source of unreadableSources(reads)) {
+    // A GitHub Actions annotation, so it shows on the run page of an otherwise green run.
+    console.log(
+      `::warning title=Ingestion::no ${source.type} source could be read (${source.attempts} tried, 0 read)`,
+    );
+  }
   const shouldFail =
     outOfStorage || (failures > 0 && successes + unchanged + empty === 0)
       ? true

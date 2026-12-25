@@ -3,6 +3,14 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Ingestion: video reads had stopped without anyone noticing
+
+YouTube refuses transcripts to the scheduled workflows. Each miss was recorded as a skipped source, so every run stayed
+green and no new video content arrived.
+
+- `ingest:auto` raises a workflow warning when a source type could not be read even once in a run.
+- Reading video from the workflows needs a cookie file or a residential proxy, which is the owner's call.
+
 ### 2026-12-24 — Ranking: platform requests matched on a brand list and on substrings
 
 An Android request kept only a fixed list of makers when the OS was missing, and an iPhone request matched any phone
