@@ -3,6 +3,13 @@
 > Append-only. Add new entries at the top of the file for the current quarter; never edit or reorder past entries.
 > Entries moved verbatim from `RECSY_V2_PROJECT_CONTEXT.md` §22 (WP-51).
 
+### 2026-12-24 — Ranking: platform requests matched on a brand list and on substrings
+
+An Android request kept only a fixed list of makers when the OS was missing, and an iPhone request matched any phone
+whose text contained "ios", as "studios" does.
+
+- iPhone means an Apple phone or an iOS version; Android means every other phone except HarmonyOS.
+
 ### 2026-12-24 — Rate limits: a caller could reset them
 
 The client address was read first from a header that only Cloudflare sets. The app is served by Vercel, which passes a
