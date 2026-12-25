@@ -190,18 +190,19 @@ URLs when failure rows exist; otherwise runs full discovery for that phone.
 
 ### Known issues
 
-- **YouTube datacenter-IP throttling.** YouTube's `timedtext` endpoint
-  silently returns HTTP 200 with a **zero-byte body** when called from a
-  non-residential IP — observed consistently from home/ISP ranges
-  flagged as dynamic and from cloud runners. All three fallback tiers
-  hit this ceiling together because the signed URLs are the same
-  resource. Mitigation: the adapter already detects the empty-body
-  case, walks the ranked track list, and ultimately emits a
-  `NotFoundError` that the orchestrator records as a skipped source —
-  ingestion never crashes. A residential-IP proxy (e.g. Bright Data,
-  Scrape.do) would fix it, but it costs money and is therefore
-  explicitly out of scope for the zero-budget MVP. Documented in
-  [`docs/ingest/README.md`](../ingest/README.md#youtube-adaptersyoutube-ts).
+- **YouTube does not serve transcripts to the scheduled workflows.** Checked on
+  2026-12-24: the video reads recorded by the workflows over the previous weeks
+  had all failed with "no transcript available", while a home connection read one
+  of those same videos through the `yt-dlp` fallback (the three earlier tiers
+  returned nothing there either). So video content arrives only when ingestion is
+  run from a home connection (`pnpm ingest --phone <slug>`), or once a cookie
+  file or residential proxy is configured (`YTDLP_COOKIES_BASE64`,
+  `YTDLP_PROXY`; neither is set, and a proxy costs money). The orchestrator
+  records each miss as a skipped source, so a run stays green; `ingest:auto`
+  raises a workflow warning when a source type could not be read even once.
+- **A phone with no sources can stay empty.** `ArticleAdapter` does not search:
+  articles come from feeds, which carry recent news only, and Reddit needs
+  credentials. An older phone therefore depends on a manual run.
 - **`youtubei.js` `getTranscript()` returns HTTP 400** sporadically —
   YouTube rotates the Innertube endpoint every few months. The
   fallback chain above makes this a performance degradation, not an
