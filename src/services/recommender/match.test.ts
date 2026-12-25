@@ -206,6 +206,21 @@ describe('match helpers', () => {
     ).toBe(false);
   });
 
+  it('tells the platform from the maker and the OS, not from words around them', () => {
+    const passes = (e: PhoneCatalogEntry, platform: string) =>
+      passesHardFilters(e, req({ must_haves: [platform] }), {
+        relaxBudgetMax: false,
+        ignoreFoldable: false,
+      });
+    const newMaker = entry({ slug: 'fp', brand: 'Fairphone', tagline: 'Loved in studios' });
+    const appleWithoutOs = entry({ slug: 'ip', brand: 'Apple', model: 'iPhone 17 Pro Max' });
+
+    expect(passes(newMaker, 'Android')).toBe(true);
+    expect(passes(newMaker, 'iPhone')).toBe(false);
+    expect(passes(appleWithoutOs, 'iPhone')).toBe(true);
+    expect(passes(appleWithoutOs, 'Android')).toBe(false);
+  });
+
   it('does not soft-penalize a platform must-have after applying the platform filter', () => {
     const google = entry({
       slug: 'pixel',

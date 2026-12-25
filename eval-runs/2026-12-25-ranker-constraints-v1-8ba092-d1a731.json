@@ -1,0 +1,39 @@
+{
+  "runId": "2026-12-25-ranker-constraints-v1-8ba092-d1a731",
+  "kind": "ranker-constraints-v1",
+  "gitSha": "d1a731ae15267b4f74f86f967817f6b6bdc80e8e",
+  "datasetHash": "8ba092d76b559f13079435e93e8ab33e3095c48f1ef1fcdd45dff42f83da0f16",
+  "split": "dev",
+  "n": 29,
+  "metrics": {
+    "constraint-violation-rate": {
+      "value": 0,
+      "ci95": [0, 0.14865487460862087]
+    },
+    "unconfirmed-pick-rate": {
+      "value": 0.9090909090909091,
+      "ci95": [0.7218505315839417, 0.9747045710090046]
+    },
+    "feasible-but-empty-rate": {
+      "value": 0,
+      "ci95": [0, 0.5614970317550454]
+    },
+    "infeasible-with-picks-rate": {
+      "value": 0.5,
+      "ci95": [0.09453120573423074, 0.9054687942657693]
+    },
+    "wrongly-excluded-persona-rate": {
+      "value": 0,
+      "ci95": [0, 0.11696979849974075]
+    },
+    "undecidable-persona-rate": {
+      "value": 0.7241379310344828,
+      "ci95": [0.5428286758313405, 0.8530124489791204]
+    },
+    "catalog-coverage": {
+      "value": 0.26373626373626374,
+      "ci95": null
+    }
+  },
+  "timestamp": "2026-12-25T00:01:42.944Z"
+}

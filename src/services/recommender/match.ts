@@ -142,25 +142,14 @@ export function mustHaveMatchRatio(haystack: string, mustHaves: readonly string[
   return ok / mustHaves.length;
 }
 
+/**
+ * Android is every phone that is not Apple's (or HarmonyOS), so a new maker or a missing OS field does not drop a
+ * phone. Text such as the tagline is not read: "studios" contains "ios".
+ */
 function matchesPlatformPreference(entry: PhoneCatalogEntry, platform: 'android' | 'ios'): boolean {
-  const haystack = buildSearchHaystack(entry);
-  const os = entry.spec?.os?.toLowerCase() ?? '';
-
-  if (platform === 'android') {
-    const brand = entry.brand.toLowerCase();
-    return (
-      (os && os.includes('android')) ||
-      haystack.includes('android') ||
-      ['google', 'samsung', 'oneplus', 'xiaomi', 'nothing', 'motorola'].includes(brand)
-    );
-  }
-
-  return (
-    (os && os.includes('ios')) ||
-    haystack.includes('ios') ||
-    entry.brand.toLowerCase() === 'apple' ||
-    entry.model.toLowerCase().includes('iphone')
-  );
+  const os = entry.spec?.os ?? '';
+  const isApple = entry.brand.toLowerCase() === 'apple' || /\bios\b/i.test(os);
+  return platform === 'ios' ? isApple : !isApple && !/harmonyos/i.test(os);
 }
 
 export function passesHardFilters(
