@@ -13,7 +13,7 @@
  */
 import { env } from '../src/env';
 import { getDb } from '../src/services/db/client';
-import { makeDbAliasLoader } from '../src/services/ingest/agents/alias-loader';
+import { makeDbAliasLoader, makeDbPhoneLookup } from '../src/services/ingest/agents/alias-loader';
 import { checkStorageBudget } from '../src/services/ingest/storage-budget';
 import {
   ArticleAdapter,
@@ -131,6 +131,8 @@ async function main(): Promise<void> {
       }),
     ],
     aliasLoader: makeDbAliasLoader(db),
+    // Lets a comparison video be filed under the phone it is mainly about.
+    phoneLookup: makeDbPhoneLookup(db),
   });
 
   const adapterTypes = args.adapter ? [args.adapter] : VALID_ADAPTERS;
@@ -140,7 +142,8 @@ async function main(): Promise<void> {
     candidatesByType[args.adapter] = [
       {
         url: args.url,
-        title: 'CLI-provided URL',
+        // Left empty so the adapter fills in the page's own title, which answers cite.
+        title: '',
         author: null,
         channel: null,
         language: 'en',

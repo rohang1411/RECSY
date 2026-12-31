@@ -677,34 +677,39 @@ export class IngestOrchestrator {
         const message = describeIngestError(err);
         if (err instanceof NotFoundError) {
           skippedUnusable += 1;
-          await this.writer.recordRejectedRun({
-            adapterName: adapter.type,
-            phoneId: owner,
-            sourceUrl: candidate.url,
-            candidateTitle: candidate.title,
-            rejectedReason: `unusable:${message}`,
-            stage: 'fetch',
-            tier: options.tier ?? null,
-            discoveryStrategy: options.discoveryStrategy ?? null,
-          });
+          // A dry run writes nothing, not even the record that would skip this URL for a week.
+          if (!options.dryRun) {
+            await this.writer.recordRejectedRun({
+              adapterName: adapter.type,
+              phoneId: owner,
+              sourceUrl: candidate.url,
+              candidateTitle: candidate.title,
+              rejectedReason: `unusable:${message}`,
+              stage: 'fetch',
+              tier: options.tier ?? null,
+              discoveryStrategy: options.discoveryStrategy ?? null,
+            });
+          }
           log.info(
             { url: candidate.url, reason: message },
             'source skipped (not found / unusable)',
           );
         } else {
           const code = classifyIngestError(err);
-          await this.writer.recordFailedRun({
-            adapterName: adapter.type,
-            phoneId: owner,
-            sourceUrl: candidate.url,
-            candidateTitle: candidate.title,
-            stage,
-            errorCode: code,
-            error: message,
-            retryAfter: computeRetryAfter(code),
-            tier: options.tier ?? null,
-            discoveryStrategy: options.discoveryStrategy ?? null,
-          });
+          if (!options.dryRun) {
+            await this.writer.recordFailedRun({
+              adapterName: adapter.type,
+              phoneId: owner,
+              sourceUrl: candidate.url,
+              candidateTitle: candidate.title,
+              stage,
+              errorCode: code,
+              error: message,
+              retryAfter: computeRetryAfter(code),
+              tier: options.tier ?? null,
+              discoveryStrategy: options.discoveryStrategy ?? null,
+            });
+          }
           errors.push({ url: candidate.url, error: message });
           log.error({ url: candidate.url, stage, err: message }, 'source failed');
         }

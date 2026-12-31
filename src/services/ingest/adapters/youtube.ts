@@ -19,6 +19,9 @@
  * are passed from `fetch()` → `chunk()` via `RawSource.transient`, which is
  * NOT persisted to the DB (keeps `sources.raw_json` lean).
  *
+ * Search returns videos about sibling models too ("S23 Ultra review" for the S23), so discovery keeps only
+ * videos whose title names the phone itself.
+ *
  * Failures are normal — videos may have transcripts disabled, be geo-blocked,
  * or be live streams. We surface those as `NotFoundError` so the orchestrator
  * skips them and records a clean telemetry row.
@@ -28,6 +31,7 @@ import { Innertube, Log } from 'youtubei.js';
 import { IntegrationError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/services/logger';
 
+import { matchAliases, type AliasRow } from '../agents/alias-match';
 import { countTokens } from '../chunking';
 import { hashContent } from '../hashing';
 import type {
@@ -103,6 +107,7 @@ export class YouTubeAdapter implements SourceAdapter {
     const queries = opts.hint ? [opts.hint] : DEFAULT_DISCOVERY_QUERIES(phone);
     const seen = new Set<string>();
     const out: SourceCandidate[] = [];
+    const names = phoneNames(phone);
 
     for (const q of queries) {
       if (out.length >= opts.limit) break;
@@ -115,6 +120,10 @@ export class YouTubeAdapter implements SourceAdapter {
           if (!c) continue;
           if (seen.has(c.url)) continue;
           seen.add(c.url);
+          if (matchAliases(c.title, names).length === 0) {
+            this.log.debug({ url: c.url }, 'search result does not name this phone; dropped');
+            continue;
+          }
           out.push(c);
         }
       } catch (err) {
@@ -425,6 +434,16 @@ function parseVideoId(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The names a title has to use: "Samsung Galaxy S23" or "Galaxy S23". */
+function phoneNames(phone: PhoneRef): AliasRow[] {
+  return [`${phone.brand} ${phone.model}`, phone.model].map((alias) => ({
+    phoneId: phone.id,
+    slug: phone.slug,
+    alias,
+    priority: 0,
+  }));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
