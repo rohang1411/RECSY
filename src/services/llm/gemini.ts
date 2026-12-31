@@ -239,24 +239,6 @@ export class GeminiProvider implements LlmProvider {
     );
   }
 
-  private async resolveStreamKeyIndex(estimateInputTokens: number): Promise<number> {
-    if (this.isByok) return 0;
-    if (!this.governor) return this.preferredKeyIndex;
-
-    for (let step = 0; step < this.clients.length; step++) {
-      const keyIndex = (this.preferredKeyIndex + step) % this.clients.length;
-      if (await this.governor.acquireForKey(keyIndex, estimateInputTokens)) {
-        return keyIndex;
-      }
-    }
-
-    const h = Math.round(this.governor.msUntilNextUtcDay() / 3_600_000);
-    throw new LlmError(
-      `Gemini free-tier daily request budget reached for all API keys (~${h}h until UTC day rollover).`,
-      { model: 'stream' },
-    );
-  }
-
   async chat(input: ChatInput): Promise<ChatResult> {
     const startedAt = performance.now();
     try {
@@ -303,71 +285,97 @@ export class GeminiProvider implements LlmProvider {
     }
   }
 
+  /**
+   * Streams from one key and, while nothing has reached the caller, moves to the next key on a quota error. After
+   * the first text there is no retry, because a second answer would be appended to the first.
+   */
   async *chatStream(input: ChatInput): AsyncIterable<ChatDelta> {
     const startedAt = performance.now();
     const est = estimateTokensFromMessages(input.messages);
-    const keyIndex = await this.resolveStreamKeyIndex(est);
-    const google = this.clients[keyIndex]!;
+    const start = this.isByok ? 0 : this.preferredKeyIndex;
+    const keys = this.isByok ? 1 : this.clients.length;
+    let lastErr: unknown;
 
-    const stream = streamText({
-      model: google(input.model),
-      messages: toModelMessages(input.messages),
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-      abortSignal: this.requestSignal(input.signal),
-      maxRetries: this.maxRetries,
-      providerOptions: toGeminiThinkingProviderOptions(input.thinking),
-    });
-
-    try {
-      for await (const part of stream.fullStream) {
-        if (part.type === 'text-delta') {
-          yield { type: 'text-delta', textDelta: part.text };
-        } else if (part.type === 'error') {
-          throw new LlmError('Gemini stream error', { model: input.model }, part.error);
-        }
+    for (let step = 0; step < keys; step++) {
+      const keyIndex = (start + step) % this.clients.length;
+      if (!this.isByok && this.governor) {
+        if (!(await this.governor.acquireForKey(keyIndex, est))) continue;
       }
+      const google = this.clients[keyIndex]!;
 
-      const finalUsage = await stream.usage;
-      const tokensIn = finalUsage.inputTokens ?? 0;
-      const tokensOut = finalUsage.outputTokens ?? 0;
-      if (this.governor) {
-        await this.governor.recordMeasuredForKey(keyIndex, tokensIn);
-      }
-      this.preferredKeyIndex = keyIndex;
-      await this.recordUsage({
-        model: input.model,
-        operation: 'stream',
-        usageContext: input.usageContext,
-        inputTokens: tokensIn,
-        outputTokens: tokensOut,
-        apiKeyIndex: keyIndex,
-        latencyMs: performance.now() - startedAt,
+      const stream = streamText({
+        model: google(input.model),
+        messages: toModelMessages(input.messages),
+        temperature: input.temperature,
+        maxOutputTokens: input.maxOutputTokens,
+        abortSignal: this.requestSignal(input.signal),
+        maxRetries: this.maxRetries,
+        providerOptions: toGeminiThinkingProviderOptions(input.thinking),
       });
 
-      yield {
-        type: 'finish',
-        model: input.model,
-        usage: {
-          tokensIn,
-          tokensOut,
-        },
-      };
-    } catch (err) {
-      if (this.isByok) {
-        mapByokError(err);
+      let started = false;
+      try {
+        for await (const part of stream.fullStream) {
+          if (part.type === 'text-delta') {
+            started = true;
+            yield { type: 'text-delta', textDelta: part.text };
+          } else if (part.type === 'error') {
+            throw new LlmError('Gemini stream error', { model: input.model }, part.error);
+          }
+        }
+        started = true;
+
+        const finalUsage = await stream.usage;
+        const tokensIn = finalUsage.inputTokens ?? 0;
+        const tokensOut = finalUsage.outputTokens ?? 0;
+        if (this.governor) {
+          await this.governor.recordMeasuredForKey(keyIndex, tokensIn);
+        }
+        this.preferredKeyIndex = keyIndex;
+        await this.recordUsage({
+          model: input.model,
+          operation: 'stream',
+          usageContext: input.usageContext,
+          inputTokens: tokensIn,
+          outputTokens: tokensOut,
+          apiKeyIndex: keyIndex,
+          latencyMs: performance.now() - startedAt,
+        });
+
+        yield {
+          type: 'finish',
+          model: input.model,
+          usage: {
+            tokensIn,
+            tokensOut,
+          },
+        };
+        return;
+      } catch (err) {
+        if (this.isByok) {
+          mapByokError(err);
+        }
+        lastErr = err;
+        const quota = isLikelyGeminiQuotaExhaustedError(err);
+        if (!started && quota && !input.signal?.aborted) continue;
+        throw err instanceof LlmError
+          ? err
+          : new LlmError('Gemini stream failed', { model: input.model }, err);
       }
-      if (this.clients.length > 1 && isLikelyGeminiQuotaExhaustedError(err)) {
-        throw new LlmError(
-          'Gemini stream failed (quota). Streaming cannot fail over to a backup key mid-flight; retry the request.',
-          { model: input.model },
-          err,
-        );
-      }
-      throw err instanceof LlmError
-        ? err
-        : new LlmError('Gemini stream failed', { model: input.model }, err);
     }
+
+    if (lastErr === undefined && this.governor) {
+      const h = Math.round(this.governor.msUntilNextUtcDay() / 3_600_000);
+      throw new LlmError(
+        `Gemini free-tier daily request budget reached for all API keys (~${h}h until UTC day rollover).`,
+        { model: 'stream' },
+      );
+    }
+    throw new LlmError(
+      'Gemini stream failed (all configured API keys exhausted)',
+      { model: input.model },
+      lastErr,
+    );
   }
 
   async structured<T>(input: StructuredInput<T>): Promise<StructuredResult<T>> {
