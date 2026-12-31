@@ -329,3 +329,10 @@ are built; most have not yet been run against real data or live models.
 ### 2026-12-23 — Pending list brought up to date
 
 - The owner table and the remaining backlog rows in `docs/context/25-pending-tasks.md` now match the code.
+
+### 2026-12-31 — Feed outages, stream key fail-over, old evaluation schemas
+
+- `source-watch` no longer fails on a server error from channels read in the last three days (PR 184).
+- A Gemini stream now moves to the next key on a quota error, while no text has been sent (PR 185).
+- Removed the schemas `eval_20261007012955` and `eval_20261007021247` from production, after restoring an archive of them and matching row counts.
+- Brought `docs/context/25-pending-tasks.md` up to date.
