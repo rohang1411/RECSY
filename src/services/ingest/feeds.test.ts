@@ -119,6 +119,24 @@ describe('assessFeeds', () => {
     expect(assessFeeds([...others, broken('new', null)], now).problems).toEqual(['new: HTTP 500']);
   });
 
+  it('lets a short server outage across many recently read channels pass', () => {
+    const recent = new Date('2026-12-24T06:00:00Z');
+    const down = ['x', 'y', 'z'].map((name) => broken(name, recent));
+    const health = assessFeeds([fine('a'), ...down], now);
+    expect(health.problems).toEqual([]);
+    expect(health.failed).toHaveLength(3);
+  });
+
+  it('still fails the run when that outage lasts past three days', () => {
+    const old = new Date('2026-12-20T00:00:00Z');
+    const down = ['x', 'y'].map((name) => broken(name, old));
+    expect(assessFeeds([fine('a'), ...down], now).problems).toEqual([
+      'x: HTTP 500',
+      'y: HTTP 500',
+      '2 of 3 feeds failed',
+    ]);
+  });
+
   it('fails the run for a wrong channel, a publication feed, or many failures at once', () => {
     const recent = new Date('2026-12-24T06:00:00Z');
     const wrong = {
@@ -128,9 +146,9 @@ describe('assessFeeds', () => {
     const editorial = { ...broken('site.com', null), kind: 'editorial' as const };
     expect(assessFeeds([...others, wrong], now).problems).toEqual(['w: channel is "Z"']);
     expect(assessFeeds([...others, editorial], now).problems).toEqual(['site.com: HTTP 500']);
-    expect(assessFeeds([fine('a'), broken('x', recent)], now).problems).toEqual([
-      '1 of 2 feeds failed',
-    ]);
+    // A missing channel is not a passing outage, however recently it was read.
+    const gone = { ...broken('x', recent), result: { ok: false as const, reason: 'HTTP 404' } };
+    expect(assessFeeds([fine('a'), gone], now).problems).toEqual(['1 of 2 feeds failed']);
   });
 });
 
