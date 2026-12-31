@@ -142,6 +142,10 @@ const MAX_FAILED_SHARE = 0.25;
 /**
  * Decide whether a run should be reported as failed. One channel failing once is noise; a wrong channel, a channel
  * that keeps failing, a publication feed that fails, or many feeds at once needs a person.
+ *
+ * A server error on a channel that was read within the last three days does not count towards "many at once".
+ * YouTube answers 503 for every channel on some runs and normally on the next, and a feed lists recent videos, so
+ * nothing is lost. An outage that lasts still fails the run, once the channels grow stale.
  */
 export function assessFeeds(
   outcomes: readonly FeedOutcome[],
@@ -149,14 +153,16 @@ export function assessFeeds(
 ): { readonly failed: readonly string[]; readonly problems: readonly string[] } {
   const failed: string[] = [];
   const problems: string[] = [];
+  let passing = 0;
   for (const { name, kind, result, lastPolledAt } of outcomes) {
     if (result.ok) continue;
     const line = `${name}: ${result.reason}`;
     failed.push(line);
     const stale = !lastPolledAt || now.getTime() - lastPolledAt.getTime() > STALE_AFTER_MS;
     if (result.wrongChannel || kind === 'editorial' || stale) problems.push(line);
+    else if (/^HTTP 5\d\d$/.test(result.reason)) passing += 1;
   }
-  if (outcomes.length > 0 && failed.length / outcomes.length > MAX_FAILED_SHARE) {
+  if (outcomes.length > 0 && (failed.length - passing) / outcomes.length > MAX_FAILED_SHARE) {
     problems.push(`${failed.length} of ${outcomes.length} feeds failed`);
   }
   return { failed, problems };
