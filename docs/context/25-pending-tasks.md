@@ -2,27 +2,26 @@
 
 > This section tracks deliberately deferred work. Items are not bugs; they are conscious trade-offs. Each item includes an acceptance criteria and a rough difficulty.
 
-### Plan 35: built, waiting on the owner (2026-12-23)
+### Plan 35: what is still open (2026-12-31)
 
-The code is merged. These need the owner.
+The code is merged. Migration 0027 is applied, the old chunks are re-embedded, and the two old evaluation schemas were
+removed after an archive was restored and checked (the archive is kept outside the repository). These remain.
 
-| Action                                                            | Command or place                                                                                                                                           |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Apply migration 0027 (price and review alerts)                    | the manual `db-migrate.yml` workflow, then `pnpm db:smoke`                                                                                                 |
-| Turn on alert emails                                              | set `EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` in Vercel and as GitHub variables and secret                                                  |
-| Grade the gold set and the preference sheet                       | `pnpm eval:gold review report`, `pnpm eval:recommender prefs report`                                                                                       |
-| Run the harnesses not yet run                                     | `pnpm eval:answers`, `eval:scorecard`, `eval:simulator` (they use much of the daily Gemini allowance)                                                      |
-| Turn on database-scheduled jobs                                   | set `CRON_SECRET`, deploy, store the Vault secrets, run `drizzle/scheduler.sql`                                                                            |
-| Open the internal review pages                                    | set `INTERNAL_DASHBOARD_ENABLED` and `INTERNAL_EVAL_TOKEN`, then `/internal/eval/review` and `/internal/catalog`                                           |
-| Decide whether exported real questions may go to free model tiers | D2 and D8 pull in different directions                                                                                                                     |
-| Back up and prune                                                 | set `BACKUP_DIR`, schedule `pnpm db:backup`, drill `pnpm db:restore`, then `pnpm db:prune --dry-run` and the repository variable `RETENTION_PRUNE_ENABLED` |
-| Then decide the flags                                             | `CHAT_SHORT_CITATION_IDS`, the LLM reranker, `PGVECTOR_ITERATIVE_SCAN` (`pnpm vector:plan-check`)                                                          |
-| Re-embed and review the source audits                             | `pnpm ingest:reembed`; run `pnpm sources:audit <check>` and read what it would flag before adding `--apply`                                                |
-| Pin the model                                                     | probe with `pnpm eval:quota`, set `LLM_BALANCED_MODEL` and `LLM_ALLOW_PREVIEW_MODELS=false`; replace the deprecated Gemini 2.5 Pro id                      |
-| Load test a preview                                               | `pnpm load:ask`                                                                                                                                            |
-| Turn on the MCP server                                            | set `MCP_API_KEYS`, see [docs/mcp.md](../mcp.md)                                                                                                           |
-| Publish the benchmark                                             | `pnpm eval:gold publish`, choose a licence, publish the folder                                                                                             |
-| Legacy signing key                                                | treat `legacy/android/app/key.jks` as exposed: it is in a public repository                                                                                |
+| Action                                                            | Command or place                                                                                                                                                                     |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Grade the gold set and the preference sheet as a person           | `pnpm eval:gold review report`, `pnpm eval:recommender prefs report`. Only AI grades exist, and they are not human labels                                                            |
+| Run the harnesses not yet run in full                             | `eval:scorecard` has not run; `eval:answers` and `eval:simulator` have only had small samples. All use much of the daily Gemini allowance                                            |
+| Turn on alert emails                                              | needs a sending domain, then `EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` in Vercel and GitHub                                                                           |
+| Turn on database-scheduled jobs                                   | set `CRON_SECRET`, deploy, store the Vault secrets, run `drizzle/scheduler.sql`                                                                                                      |
+| Turn on the MCP server                                            | set `MCP_API_KEYS`, see [docs/mcp.md](../mcp.md)                                                                                                                                     |
+| Read reviews from Reddit                                          | Reddit requires explicit approval before any API access                                                                                                                              |
+| Schedule backups                                                  | `pnpm db:backup` with `BACKUP_DIR` set; nothing runs it on a schedule                                                                                                                |
+| Pin the model                                                     | `LLM_BALANCED_MODEL` is not set in Vercel, so production uses the preview default. Probe with `pnpm eval:quota` first                                                                |
+| Decide the flags                                                  | `CHAT_SHORT_CITATION_IDS`, the LLM reranker, `PGVECTOR_ITERATIVE_SCAN` (`pnpm vector:plan-check`)                                                                                    |
+| Decide whether exported real questions may go to free model tiers | D2 and D8 pull in different directions                                                                                                                                               |
+| Load test a preview                                               | `pnpm load:ask` (writes to its database)                                                                                                                                             |
+| Publish the benchmark                                             | not for now (owner); later `pnpm eval:gold publish` with a licence                                                                                                                   |
+| Legacy signing key                                                | `legacy/android/app/key.jks` is public. The signed-in Google account has no Play developer account; if the app was published from another account, request an upload key reset there |
 
 **Not built:** baseline snapshot of production (WP-00); OAuth for MCP; alerts for anonymous visitors; the rest of
 the paid-launch gate (WP-02) and WP-44; measuring agent efficiency (WP-55); Batch API (not offered on the free tier).
